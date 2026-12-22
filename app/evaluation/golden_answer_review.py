@@ -19,7 +19,7 @@ DEFAULT_OUTPUT = ROOT / "resources/test_data/golden_answer_review.json"
 DEFAULT_QUESTION_IDS = ("Q05", "Q07", "Q17", "Q19", "Q21", "Q01", "Q03", "Q08", "Q18")
 
 
-def run(output_path: Path, question_ids=DEFAULT_QUESTION_IDS, persist_directory="./chroma_db"):
+def run(output_path: Path, question_ids=DEFAULT_QUESTION_IDS, persist_directory="./chroma_db", show_context=False):
     load_dotenv()
     if not os.getenv("GROQ_API_KEY", "").strip():
         raise RuntimeError("GROQ_API_KEY is required. Set it in your environment or .env; the value will not be printed.")
@@ -43,6 +43,7 @@ def run(output_path: Path, question_ids=DEFAULT_QUESTION_IDS, persist_directory=
             question=item["question"],
             username=f"golden-review-{item['role']}",
             persist_directory=persist_directory,
+            show_context=show_context,
         )
         result = {
             "id": item["id"],
@@ -72,5 +73,6 @@ if __name__ == "__main__":
     parser.add_argument("--output", default=str(DEFAULT_OUTPUT))
     parser.add_argument("--db-path", default="./chroma_db")
     parser.add_argument("--question-ids", nargs="+", default=list(DEFAULT_QUESTION_IDS))
+    parser.add_argument("--show-context", action="store_true", help="Print the exact formatted context passed to the LLM for each question.")
     args = parser.parse_args()
-    run(Path(args.output), args.question_ids, args.db_path)
+    run(Path(args.output), args.question_ids, args.db_path, args.show_context)

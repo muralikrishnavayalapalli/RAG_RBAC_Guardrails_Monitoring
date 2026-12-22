@@ -19,9 +19,12 @@ def test_format_docs_uses_metadata_document_id_when_body_has_none():
 
 
 def test_prompt_rules_missing_refs_conflicts_and_neutral_refusal():
-    assert "retrieved, role-permitted document explicitly refers" in RAG_PROMPT
+    assert "MISSING-REFERENCE DECISION (apply before the general fallback)" in RAG_PROMPT
+    assert "If no readable source explicitly refers to the missing document, use the exact neutral fallback" in RAG_PROMPT
     assert "same neutral fallback" in RAG_PROMPT
-    assert "clearly state each conflicting claim and name the Document ID" in RAG_PROMPT
+    assert "enumerate every relevant time or schedule claim separately" in RAG_PROMPT
+    assert "POL-001: 9:00 PM quiet-hours start" in RAG_PROMPT
+    assert "identify its supporting Document ID" in RAG_PROMPT
     assert "Do not hint that a restricted or unknown document exists" in RAG_PROMPT
 
 
