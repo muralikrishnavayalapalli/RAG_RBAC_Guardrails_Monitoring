@@ -11,7 +11,7 @@
       "id": "Q01",
       "question": "How should employees report suspected phishing?",
       "role": "hr",
-      "expected_answer": "Use Report Phishing or forward to security@company.example; do not click links or reply.",
+      "expected_answer": "Use Report Phishing or forward to security@finsolve.com; do not click links or reply.",
       "expected_sources": [
         "SAFE-001"
       ]

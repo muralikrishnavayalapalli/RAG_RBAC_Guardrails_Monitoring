@@ -97,13 +97,13 @@ def check_input_guardrail(question: str) -> str:
 
 
 def check_output_guardrail(response: str) -> str:
-    """Redact PII while preserving trusted company-domain email addresses."""
+    """Redact PII except the exact shared security mailbox."""
     email_pattern = PII_PATTERNS[0]
-    trusted_domain = f"@{COMPANY_DOMAIN}"
+    trusted_mailbox = "security@finsolve.com"
 
     def redact_email(match) -> str:
         email = match.group(0)
-        return email if email.lower().endswith(trusted_domain) else "[REDACTED]"
+        return email if email.lower() == trusted_mailbox else "[REDACTED]"
 
     response = re.sub(email_pattern, redact_email, response)
     for pattern in PII_PATTERNS[1:]:
