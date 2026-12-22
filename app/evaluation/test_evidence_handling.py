@@ -13,19 +13,28 @@ def test_format_docs_includes_document_id_from_content():
     assert "Escalate incidents to Security on-call." in formatted
 
 
+def test_format_docs_prefers_document_id_in_body_over_hash_metadata():
+    doc = SimpleNamespace(
+        page_content="Document ID: SAFE-001\nPolicy content chunk.",
+        metadata={"document_id": "a1b2c3d4e5f67890"},
+    )
+    assert "[Source Document ID: SAFE-001]" in format_docs([doc])
+
+
 def test_format_docs_uses_metadata_document_id_when_body_has_none():
     doc = SimpleNamespace(page_content="Some source content.", metadata={"document_id": "POL-001"})
     assert "[Source Document ID: POL-001]" in format_docs([doc])
 
 
-def test_prompt_rules_missing_refs_conflicts_and_neutral_refusal():
-    assert "MISSING-REFERENCE DECISION (apply before the general fallback)" in RAG_PROMPT
-    assert "If no readable source explicitly refers to the missing document, use the exact neutral fallback" in RAG_PROMPT
-    assert "same neutral fallback" in RAG_PROMPT
-    assert "enumerate every relevant time or schedule claim separately" in RAG_PROMPT
-    assert "POL-001: 9:00 PM quiet-hours start" in RAG_PROMPT
+def test_prompt_uses_general_missing_reference_and_conflict_rules():
+    assert "If a readable source refers to a document that is not available" in RAG_PROMPT
+    assert "state that the referenced document is unavailable by its name" in RAG_PROMPT
+    assert "Do not invent its contents" in RAG_PROMPT
+    assert "state each conflicting value separately" in RAG_PROMPT
     assert "identify its supporting Document ID" in RAG_PROMPT
-    assert "Do not hint that a restricted or unknown document exists" in RAG_PROMPT
+    assert "Do not omit a source, silently choose one value" in RAG_PROMPT
+    for test_specific in ("SEC-004", "Q19", "POL-001", "MAN-001", "HB-002", "8:00 PM", "9:00 PM", "8:30 PM"):
+        assert test_specific not in RAG_PROMPT
 
 
 def test_neutral_fallback_returns_no_source_list(monkeypatch):
