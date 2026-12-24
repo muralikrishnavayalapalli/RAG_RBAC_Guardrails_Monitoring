@@ -182,7 +182,7 @@ def _safe_document_ids(docs: list) -> list:
     for doc in docs:
         try:
             metadata = doc.metadata or {}
-            identifiers.append(str(metadata.get("chunk_id") or metadata.get("id") or _document_id(doc))[:100])
+            identifiers.append(str(_document_id(doc))[:100])
         except Exception:
             # Trace collection must not fail retrieval when a document is malformed.
             continue
@@ -190,16 +190,16 @@ def _safe_document_ids(docs: list) -> list:
 
 
 def _document_id(doc) -> str:
-    """Extract the ID written in the document body, falling back to metadata."""
+    """Extract a written document ID or use its source filename, never a metadata hash."""
     for line in (doc.page_content or "").splitlines():
         normalized = line.strip()
         if normalized.lower().startswith("document id:"):
             document_id = normalized.split(":", 1)[1].strip()
             if document_id:
                 return document_id.upper()
-    metadata_id = (doc.metadata or {}).get("document_id") or (doc.metadata or {}).get("doc_id")
-    if metadata_id:
-        return str(metadata_id).strip()
+    source_file = (doc.metadata or {}).get("source")
+    if source_file:
+        return os.path.basename(str(source_file))
     return "Unknown"
 
 
