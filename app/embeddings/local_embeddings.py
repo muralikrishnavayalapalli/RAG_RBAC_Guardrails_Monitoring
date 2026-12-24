@@ -5,8 +5,11 @@ The model remains lazy-loaded. Document embedding is performed in bounded
 batches with smaller-batch retries and strict output validation so a partial
 or malformed embedding result cannot be mistaken for a complete batch.
 """
+import hashlib
 import math
 import os
+import threading
+from collections import OrderedDict
 from pathlib import Path
 from typing import List
 
@@ -15,6 +18,7 @@ from langchain_core.embeddings import Embeddings
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_MODEL_NAME = "all-MiniLM-L6-v2"
 DEFAULT_MODEL_DIR = _PROJECT_ROOT / "resources" / "models" / "all-MiniLM-L6-v2"
+QUERY_EMBEDDING_CACHE_MAX_SIZE = 256
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 
 
@@ -33,13 +37,15 @@ def _get_sentence_transformer(model_path: str = None, device: str = "cpu"):
 
 
 class LocalSentenceTransformerEmbeddings(Embeddings):
-    """Lazy CPU embeddings with validated, retryable document batches."""
+    """Lazy CPU embeddings with validated batches and a bounded query cache."""
 
     def __init__(self, model_path: str = None, device: str = "cpu", batch_size: int = 32):
         self._model_path = model_path
         self._device = device
         self._batch_size = max(1, batch_size)
         self._model = None
+        self._query_embedding_cache = OrderedDict()
+        self._query_embedding_cache_lock = threading.RLock()
 
     @property
     def model_name(self) -> str:
@@ -103,7 +109,25 @@ class LocalSentenceTransformerEmbeddings(Embeddings):
         return vectors
 
     def embed_query(self, text: str) -> List[float]:
-        return self.embed_documents([text])[0]
+        """Embed a query once per exact text/model identity, with bounded reuse."""
+        model_identity = f"{self.model_name}|{self._device}"
+        query_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        cache_key = (model_identity, query_hash)
+
+        # Serialize misses as well as cache access: simultaneous identical
+        # queries wait for one encode instead of invoking the model repeatedly.
+        with self._query_embedding_cache_lock:
+            cached_vector = self._query_embedding_cache.get(cache_key)
+            if cached_vector is not None:
+                self._query_embedding_cache.move_to_end(cache_key)
+                return list(cached_vector)
+
+            vector = self.embed_documents([text])[0]
+            self._query_embedding_cache[cache_key] = list(vector)
+            self._query_embedding_cache.move_to_end(cache_key)
+            while len(self._query_embedding_cache) > QUERY_EMBEDDING_CACHE_MAX_SIZE:
+                self._query_embedding_cache.popitem(last=False)
+            return list(vector)
 
     def __repr__(self) -> str:
         status = "loaded" if self._model is not None else "not loaded (lazy)"
