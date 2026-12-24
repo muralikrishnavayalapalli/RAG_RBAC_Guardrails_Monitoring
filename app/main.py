@@ -194,8 +194,8 @@ def chat_stream(question: str = Query(...), user=Depends(get_current_user)):
         small_talk_response = get_small_talk_response(question)
         if small_talk_response:
             log_audit_event(username, role, "STREAM", question, "PASSED", [])
-            yield f"data: {json.dumps({'event': 'token', 'token': small_talk_response})}\\n\\n"
-            yield f"data: {json.dumps({'event': 'done', 'sources': []})}\\n\\n"
+            yield f"data: {json.dumps({'event': 'token', 'token': small_talk_response})}\n\n"
+            yield f"data: {json.dumps({'event': 'done', 'sources': []})}\n\n"
             return
 
         guardrail_started = time.perf_counter()
