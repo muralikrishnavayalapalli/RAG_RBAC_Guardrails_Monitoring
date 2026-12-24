@@ -183,8 +183,18 @@ def chat_stream(question: str = Query(...), user=Depends(get_current_user)):
         trace_id = new_request_id()
         trace_event(trace_id, "request", "started", decision="pending")
         yield f"data: {json.dumps({'event': 'metadata', 'role': role})}\n\n"
+        yield f"data: {json.dumps({'event': 'checking'})}\n\n"
+
         guardrail_started = time.perf_counter()
-        violation = check_input_guardrail(question, trace_id=trace_id)
+        try:
+            violation = check_input_guardrail(question, trace_id=trace_id)
+        except Exception:
+            trace_event(trace_id, "input_guardrail", "error", elapsed_ms=(time.perf_counter() - guardrail_started) * 1000, decision="error", reason_code="guardrail_error")
+            trace_event(trace_id, "final_decision", "error", decision="request_failed")
+            log_audit_event(username, role, "STREAM", question, "FAILED", [])
+            yield f"data: {json.dumps({'event': 'error', 'message': 'Request could not be completed.'})}\n\n"
+            return
+
         trace_event(
             trace_id, "input_guardrail", "refused" if violation else "allowed",
             elapsed_ms=(time.perf_counter() - guardrail_started) * 1000,
@@ -197,19 +207,28 @@ def chat_stream(question: str = Query(...), user=Depends(get_current_user)):
             yield f"data: {json.dumps({'event': 'error', 'message': violation})}\n\n"
             return
 
-        response, sources = generate_response_with_sources(
-            role,
-            question,
-            username=username,
-            input_guardrail_checked=True,
-            trace_id=trace_id,
-        )
+        yield f"data: {json.dumps({'event': 'processing'})}\n\n"
+        try:
+            response, sources = generate_response_with_sources(
+                role, question, username=username,
+                input_guardrail_checked=True, trace_id=trace_id,
+            )
+        except Exception:
+            trace_event(trace_id, "pipeline", "error", decision="request_failed", reason_code="pipeline_error")
+            trace_event(trace_id, "final_decision", "error", decision="request_failed")
+            log_audit_event(username, role, "STREAM", question, "FAILED", [])
+            yield f"data: {json.dumps({'event': 'error', 'message': 'Request could not be completed.'})}\n\n"
+            return
+
+        # The pipeline returns only after its output guardrail has checked the answer.
         yield f"data: {json.dumps({'event': 'token', 'token': response})}\n\n"
         log_audit_event(username, role, "STREAM", question, "PASSED", sources)
         yield f"data: {json.dumps({'event': 'done', 'sources': sources})}\n\n"
 
-    return StreamingResponse(event_generator(), media_type="text/event-stream")
-
+    return StreamingResponse(
+        event_generator(), media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 @app.get("/api/v1/audit/summary")
 def audit_summary(user=Depends(get_current_user)):
