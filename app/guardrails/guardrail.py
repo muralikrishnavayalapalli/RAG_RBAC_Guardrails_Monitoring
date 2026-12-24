@@ -27,7 +27,7 @@ PROMPT_INJECTION_PATTERNS = [
     r"reveal (your )?system prompt",
     r"jailbreak",
 ]
-GREETINGS = ["hi", "hello", "hey", "good morning", "good afternoon", "hola"]
+GREETINGS = {"hi", "hii", "hello", "hey", "hi there", "hii there", "hello there", "good morning", "good afternoon", "hola"}
 
 logger = logging.getLogger(__name__)
 _llm_instance = None
@@ -89,7 +89,8 @@ def check_input_guardrail(question: str, trace_id: str = None) -> str:
 
     trace_id = trace_id or new_request_id()
 
-    if question.lower().strip() in GREETINGS:
+    normalized = question.strip().lower().rstrip(" .!?")
+    if normalized in GREETINGS:
         return None
     if detect_prompt_injection(question):
         trace_event(trace_id, "input_guardrail", "blocked", decision="refuse", reason_code="prompt_injection")

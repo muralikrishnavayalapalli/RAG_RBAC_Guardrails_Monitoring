@@ -68,20 +68,6 @@ def show_chat_page():
 
         with st.chat_message("assistant", avatar=AVATARS["assistant"]):
             thinking = render_pipeline_pill()
-            greeting_responses = {
-                "hi": "Hello! I'm your Company AI. How can I help you today?",
-                "hello": "Hi there! Ready to help with your company queries.",
-                "who are you": "I am the official RAG Assistant for our company.",
-            }
-            clean_prompt = prompt.lower().strip().rstrip("?")
-
-            if clean_prompt in greeting_responses:
-                response_text = greeting_responses[clean_prompt]
-                sources = []
-                st.markdown(response_text)
-                trace_event(trace_id, "final_decision", "ok", decision="greeting_response")
-                log_audit_event(username, role, "CHAT", prompt, "PASSED", sources)
-            else:
                 guardrail_started = time.perf_counter()
                 violation_msg = check_input_guardrail(prompt, trace_id=trace_id)
                 trace_event(
