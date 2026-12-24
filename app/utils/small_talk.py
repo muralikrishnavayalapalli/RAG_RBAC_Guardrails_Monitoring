@@ -7,6 +7,8 @@ GREETINGS = (
     "hello there",
     "hey",
     "good morning",
+    "good afternoon",
+    "hola",
 )
 
 GREETING_RESPONSE = "Hello! I'm your company assistant. How can I help you today?"

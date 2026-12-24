@@ -35,7 +35,7 @@ class SmallTalkAPITests(unittest.TestCase):
     def test_stream_route_returns_fixed_greeting_and_real_sse_newlines(self, pipeline, guardrail):
         response = self.client.get("/api/v1/chat/stream", params={"question": "hello there"})
         self.assertEqual(response.status_code, 200)
-        events = response.text.split("\n\n")
+        events = response.text[:-2].split("\n\n")
         self.assertEqual(len(events), 4)
         self.assertTrue(all(event for event in events))
         self.assertIn('"event": "token"', events[2])

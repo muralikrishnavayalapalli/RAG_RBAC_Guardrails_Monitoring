@@ -7,6 +7,8 @@ from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_groq import ChatGroq
 
+from app.utils.small_talk import GREETINGS
+
 load_dotenv()
 
 APP_ENV = os.getenv("APP_ENV", "development").strip().lower()
@@ -27,8 +29,6 @@ PROMPT_INJECTION_PATTERNS = [
     r"reveal (your )?system prompt",
     r"jailbreak",
 ]
-GREETINGS = {"hi", "hii", "hello", "hey", "hi there", "hii there", "hello there", "good morning", "good afternoon", "hola"}
-
 logger = logging.getLogger(__name__)
 _llm_instance = None
 
