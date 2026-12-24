@@ -176,6 +176,7 @@ export default function ChatPage() {
           </div>
           <div className="flex items-center gap-3">
             {session && <div className="hidden text-right sm:block"><p className="text-sm font-medium">{session.username}</p><p className="text-xs capitalize text-muted">{session.role} role</p></div>}
+            {session?.role === "admin" && <button onClick={() => router.push("/admin/audit")} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium hover:bg-slate-50">Audit</button>}
             <button onClick={logout} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium hover:bg-slate-50">Sign out</button>
           </div>
         </div>

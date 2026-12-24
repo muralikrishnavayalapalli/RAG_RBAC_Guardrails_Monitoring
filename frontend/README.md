@@ -22,10 +22,16 @@ The browser calls `GET /api/chat/stream?question=...` on the Next.js server. The
 
 The UI handles the existing `metadata`, `checking`, `processing`, `token`, `done`, and `error` events. `sources` are treated as a list of strings. The exact no-information response is recognized as a distinct UI state. A guardrail refusal currently arrives as an SSE `error` event, consistent with the API stream contract.
 
+## Admin audit summary
+
+The admin page reads the existing `GET /api/v1/audit/summary` contract through a Next.js route handler. The handler forwards the HttpOnly cookie's bearer token and returns the upstream status and payload without inventing API parameters or changing the summary schema. The page presents aggregate totals and counts for role, user, action, and blocked reason, plus the last event timestamp; it does not display raw audit rows or prompts.
+
+The page hides the navigation from non-admin users and redirects non-admin UI sessions back to chat. This is only a UI convenience: the FastAPI endpoint independently resolves the current database role and enforces admin access, and the frontend displays a 403 if the server denies access. The browser never receives the bearer token.
+
 ## Question URL logging note
 
 The backend contract passes the question as a URL query parameter. Query strings can be recorded by reverse proxies, web server access logs, monitoring tools, and other infrastructure. Avoid entering highly sensitive information until logging/retention policies are understood; this frontend does not alter the backend contract.
 
 ## Current scope
 
-Step 1 provides setup, login, and cookie session routes. Step 2 adds authenticated chat streaming and the chat UI. Admin audit visualization is planned for the next step.
+Step 1 provides setup, login, and cookie session routes. Step 2 adds authenticated chat streaming and the chat UI. Step 3 adds the admin-only aggregate audit summary page and protected proxy.
