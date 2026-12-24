@@ -74,6 +74,7 @@ def show_chat_page():
                 response_text = greeting_responses[clean_prompt]
                 sources = []
                 st.markdown(response_text)
+                trace_event(trace_id, "final_decision", "ok", decision="greeting_response")
                 log_audit_event(username, role, "CHAT", prompt, "PASSED", sources)
             else:
                 violation_msg = check_input_guardrail(prompt)

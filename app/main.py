@@ -16,6 +16,7 @@ from app.embeddings import get_embeddings
 from app.guardrails.guardrail import check_input_guardrail
 from app.pipeline.rag_chain import generate_response_with_sources
 from app.utils.audit_logger import log_audit_event
+from app.utils.request_trace import new_request_id, trace_event
 from app.utils.audit_reader import read_audit_events, summarize_events
 from app.utils.index_state import get_active_collection_name, get_index_generation
 
@@ -146,8 +147,11 @@ def chat(request: ChatRequest, user=Depends(get_current_user)):
     username = user["username"]
     role = user["role"]
 
-    violation = check_input_guardrail(request.question)
+    trace_id = new_request_id()
+    trace_event(trace_id, "request", "started", decision="pending")
+    violation = check_input_guardrail(request.question, trace_id=trace_id)
     if violation:
+        trace_event(trace_id, "final_decision", "refused", decision="input_guardrail_block")
         log_audit_event(username, role, "CHAT", request.question, f"BLOCKED: {violation}", [])
         return {"response": violation, "sources": [], "guardrail_triggered": True}
 
@@ -156,6 +160,7 @@ def chat(request: ChatRequest, user=Depends(get_current_user)):
         request.question,
         username=username,
         input_guardrail_checked=True,
+        trace_id=trace_id,
     )
     log_audit_event(username, role, "CHAT", request.question, "PASSED", sources)
     return {"response": response, "sources": sources, "role": role}
@@ -167,9 +172,12 @@ def chat_stream(question: str = Query(...), user=Depends(get_current_user)):
     role = user["role"]
 
     def event_generator():
+        trace_id = new_request_id()
+        trace_event(trace_id, "request", "started", decision="pending")
         yield f"data: {json.dumps({'event': 'metadata', 'role': role})}\n\n"
-        violation = check_input_guardrail(question)
+        violation = check_input_guardrail(question, trace_id=trace_id)
         if violation:
+            trace_event(trace_id, "final_decision", "refused", decision="input_guardrail_block")
             log_audit_event(username, role, "STREAM", question, f"BLOCKED: {violation}", [])
             yield f"data: {json.dumps({'event': 'error', 'message': violation})}\n\n"
             return
@@ -179,6 +187,7 @@ def chat_stream(question: str = Query(...), user=Depends(get_current_user)):
             question,
             username=username,
             input_guardrail_checked=True,
+            trace_id=trace_id,
         )
         yield f"data: {json.dumps({'event': 'token', 'token': response})}\n\n"
         log_audit_event(username, role, "STREAM", question, "PASSED", sources)

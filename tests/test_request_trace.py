@@ -1,5 +1,7 @@
 import json
+import logging
 import unittest
+from io import StringIO
 from unittest.mock import patch
 
 from app.utils.request_trace import trace_event
@@ -18,6 +20,43 @@ class RequestTraceTests(unittest.TestCase):
         self.assertNotIn("answer", event)
         self.assertNotIn("api_key", event)
         self.assertNotIn("secret", log_info.call_args.args[0])
+
+    def test_info_trace_reaches_root_handler_without_mocking_logger_method(self):
+        stream = StringIO()
+        handler = logging.StreamHandler(stream)
+        root = logging.getLogger()
+        original_handlers = root.handlers[:]
+        original_level = root.level
+        try:
+            root.handlers[:] = [handler]
+            root.setLevel(logging.WARNING)
+            trace_event("real-log-req", "test_step", "ok", decision="visible")
+            handler.flush()
+            output = stream.getvalue()
+        finally:
+            root.handlers[:] = original_handlers
+            root.setLevel(original_level)
+            handler.close()
+        self.assertIn("real-log-req", output)
+        self.assertIn("visible", output)
+
+    def test_document_id_collection_failure_does_not_raise(self):
+        from app.pipeline.rag_chain import _safe_document_ids
+
+        class BrokenDocument:
+            @property
+            def metadata(self):
+                raise RuntimeError("metadata unavailable")
+
+        self.assertEqual(_safe_document_ids([BrokenDocument()]), [])
+
+    def test_guardrail_event_reuses_supplied_request_id(self):
+        from app.guardrails import guardrail
+        with patch("app.utils.request_trace._trace_logger.info") as log_info:
+            with patch.object(guardrail, "detect_prompt_injection", return_value=True):
+                guardrail.check_input_guardrail("private prompt content", trace_id="shared-request-id")
+        event = json.loads(log_info.call_args.args[0])
+        self.assertEqual(event["request_id"], "shared-request-id")
 
     def test_trace_logger_failure_is_swallowed(self):
         with patch("app.utils.request_trace._trace_logger.info", side_effect=OSError("trace sink unavailable")):

@@ -5,7 +5,6 @@ from langchain_chroma import Chroma
 from dotenv import load_dotenv
 import os
 import time
-from uuid import uuid4
 
 from app.embeddings import get_embeddings
 from app.auth.users import get_user_role

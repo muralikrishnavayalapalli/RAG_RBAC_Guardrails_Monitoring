@@ -3,6 +3,12 @@ import logging
 from uuid import uuid4
 
 _trace_logger = logging.getLogger("request_trace")
+_trace_logger.setLevel(logging.INFO)
+
+
+def new_request_id() -> str:
+    """Create a correlation ID shared by events in one chat request."""
+    return uuid4().hex
 
 
 def trace_event(request_id: str = None, step: str = "unknown", status: str = "ok", **details) -> None:
