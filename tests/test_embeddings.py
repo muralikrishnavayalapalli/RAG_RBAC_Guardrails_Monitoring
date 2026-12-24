@@ -3,6 +3,8 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import Mock
 
+import numpy as np
+
 from app.embeddings.local_embeddings import (
     QUERY_EMBEDDING_CACHE_MAX_SIZE,
     LocalSentenceTransformerEmbeddings,
@@ -13,7 +15,7 @@ class QueryEmbeddingCacheTests(unittest.TestCase):
     def make_embeddings(self, model_path=None):
         embeddings = LocalSentenceTransformerEmbeddings(model_path=model_path)
         model = Mock()
-        model.encode.return_value = [[0.1, 0.2, 0.3]]
+        model.encode.return_value = np.array([[0.1, 0.2, 0.3]])
         model.get_sentence_embedding_dimension.return_value = 3
         embeddings._model = model
         return embeddings, model
@@ -53,7 +55,7 @@ class QueryEmbeddingCacheTests(unittest.TestCase):
         embeddings, model = self.make_embeddings()
 
         for index in range(QUERY_EMBEDDING_CACHE_MAX_SIZE + 1):
-            model.encode.return_value = [[float(index), 0.2, 0.3]]
+            model.encode.return_value = np.array([[float(index), 0.2, 0.3]])
             embeddings.embed_query(f"query-{index}")
 
         self.assertEqual(len(embeddings._query_embedding_cache), QUERY_EMBEDDING_CACHE_MAX_SIZE)
@@ -63,15 +65,13 @@ class QueryEmbeddingCacheTests(unittest.TestCase):
 
     def test_concurrent_identical_queries_encode_once(self):
         embeddings, model = self.make_embeddings()
-        barrier = threading.Barrier(8)
-        original_encode = model.encode
+        original_result = model.encode.return_value.copy()
 
         def slow_encode(*args, **kwargs):
-            barrier_wait = False
             # A small synchronization window makes concurrent calls overlap.
             import time
             time.sleep(0.02)
-            return original_encode(*args, **kwargs)
+            return original_result
 
         model.encode.side_effect = slow_encode
 

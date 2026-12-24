@@ -183,8 +183,12 @@ def _elapsed_ms(started: float) -> float:
 def _safe_document_ids(docs: list) -> list:
     identifiers = []
     for doc in docs:
-        metadata = doc.metadata or {}
-        identifiers.append(str(metadata.get("chunk_id") or metadata.get("id") or _document_id(doc))[:100])
+        try:
+            metadata = doc.metadata or {}
+            identifiers.append(str(metadata.get("chunk_id") or metadata.get("id") or _document_id(doc))[:100])
+        except Exception:
+            # Trace collection must not fail retrieval when a document is malformed.
+            continue
     return identifiers[:20]
 
 
