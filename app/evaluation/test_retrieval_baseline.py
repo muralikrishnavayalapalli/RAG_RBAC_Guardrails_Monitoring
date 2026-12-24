@@ -12,7 +12,7 @@ def test_document_id_comes_from_content_not_filename_prefix():
 def test_deduplicate_before_top_k_scoring_and_idless_is_nonmatching():
     chunks=[doc("Document ID: ENG-001","Support_Team_Handbook.md"),
       doc("Document ID: ENG-001","Support_Team_Handbook.md"),doc("Legacy without ID","old_policy.md"),
-      doc("Document ID: SAFE-001","security_faq.md"),doc("Document ID: POL-001","policy.md"),
+      doc("Document ID: POL-001","policy.md"),doc("Document ID: SAFE-001","security_faq.md"),
       doc("Document ID: MAN-001","manual.md")]
     docs=unique_documents(chunks); ids=[document_id(d) for d in docs]
     assert len(docs)==5
