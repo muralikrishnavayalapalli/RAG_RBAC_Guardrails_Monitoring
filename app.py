@@ -68,30 +68,30 @@ def show_chat_page():
 
         with st.chat_message("assistant", avatar=AVATARS["assistant"]):
             thinking = render_pipeline_pill()
-                guardrail_started = time.perf_counter()
-                violation_msg = check_input_guardrail(prompt, trace_id=trace_id)
-                trace_event(
-                    trace_id, "input_guardrail", "refused" if violation_msg else "allowed",
-                    elapsed_ms=(time.perf_counter() - guardrail_started) * 1000,
-                    decision="refuse" if violation_msg else "allow",
-                    reason_code="guardrail_block" if violation_msg else "passed",
+            guardrail_started = time.perf_counter()
+            violation_msg = check_input_guardrail(prompt, trace_id=trace_id)
+            trace_event(
+                trace_id, "input_guardrail", "refused" if violation_msg else "allowed",
+                elapsed_ms=(time.perf_counter() - guardrail_started) * 1000,
+                decision="refuse" if violation_msg else "allow",
+                reason_code="guardrail_block" if violation_msg else "passed",
+            )
+            if violation_msg:
+                response_text = f"⚠️ {violation_msg}"
+                st.warning(response_text)
+                sources = []
+                trace_event(trace_id, "final_decision", "refused", decision="input_guardrail_block")
+                log_audit_event(username, role, "CHAT", prompt, f"BLOCKED: {violation_msg}", [])
+            else:
+                response_text, sources = generate_response_with_sources(
+                    role,
+                    prompt,
+                    username=username,
+                    input_guardrail_checked=True,
+                    trace_id=trace_id,
                 )
-                if violation_msg:
-                    response_text = f"⚠️ {violation_msg}"
-                    st.warning(response_text)
-                    sources = []
-                    trace_event(trace_id, "final_decision", "refused", decision="input_guardrail_block")
-                    log_audit_event(username, role, "CHAT", prompt, f"BLOCKED: {violation_msg}", [])
-                else:
-                    response_text, sources = generate_response_with_sources(
-                        role,
-                        prompt,
-                        username=username,
-                        input_guardrail_checked=True,
-                        trace_id=trace_id,
-                    )
-                    st.write_stream(iter([response_text]))
-                    log_audit_event(username, role, "CHAT", prompt, "PASSED", sources)
+                st.write_stream(iter([response_text]))
+                log_audit_event(username, role, "CHAT", prompt, "PASSED", sources)
 
             thinking.empty()
             if sources:
