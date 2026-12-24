@@ -40,6 +40,30 @@ class RequestTraceTests(unittest.TestCase):
         self.assertIn("real-log-req", output)
         self.assertIn("visible", output)
 
+    def test_trace_logger_adds_one_handler_when_root_has_none(self):
+        import importlib
+        import app.utils.request_trace as trace_module
+
+        logger = logging.getLogger("request_trace")
+        root = logging.getLogger()
+        saved_root = root.handlers[:]
+        saved_logger = logger.handlers[:]
+        stream = StringIO()
+        try:
+            root.handlers[:] = []
+            logger.handlers[:] = []
+            with patch.object(logging, "StreamHandler", return_value=logging.StreamHandler(stream)):
+                importlib.reload(trace_module)
+                self.assertEqual(len(logger.handlers), 1)
+                importlib.reload(trace_module)
+                self.assertEqual(len(logger.handlers), 1)
+            trace_module.trace_event("isolated-log", "test", "ok")
+            self.assertIn("isolated-log", stream.getvalue())
+        finally:
+            logger.handlers[:] = saved_logger
+            root.handlers[:] = saved_root
+            importlib.reload(trace_module)
+
     def test_document_id_collection_failure_does_not_raise(self):
         from app.pipeline.rag_chain import _safe_document_ids
 

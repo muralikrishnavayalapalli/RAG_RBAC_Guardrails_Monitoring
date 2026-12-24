@@ -1,5 +1,6 @@
 import json
 import os
+import time
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -149,7 +150,14 @@ def chat(request: ChatRequest, user=Depends(get_current_user)):
 
     trace_id = new_request_id()
     trace_event(trace_id, "request", "started", decision="pending")
+    guardrail_started = time.perf_counter()
     violation = check_input_guardrail(request.question, trace_id=trace_id)
+    trace_event(
+        trace_id, "input_guardrail", "refused" if violation else "allowed",
+        elapsed_ms=(time.perf_counter() - guardrail_started) * 1000,
+        decision="refuse" if violation else "allow",
+        reason_code="guardrail_block" if violation else "passed",
+    )
     if violation:
         trace_event(trace_id, "final_decision", "refused", decision="input_guardrail_block")
         log_audit_event(username, role, "CHAT", request.question, f"BLOCKED: {violation}", [])
@@ -175,7 +183,14 @@ def chat_stream(question: str = Query(...), user=Depends(get_current_user)):
         trace_id = new_request_id()
         trace_event(trace_id, "request", "started", decision="pending")
         yield f"data: {json.dumps({'event': 'metadata', 'role': role})}\n\n"
+        guardrail_started = time.perf_counter()
         violation = check_input_guardrail(question, trace_id=trace_id)
+        trace_event(
+            trace_id, "input_guardrail", "refused" if violation else "allowed",
+            elapsed_ms=(time.perf_counter() - guardrail_started) * 1000,
+            decision="refuse" if violation else "allow",
+            reason_code="guardrail_block" if violation else "passed",
+        )
         if violation:
             trace_event(trace_id, "final_decision", "refused", decision="input_guardrail_block")
             log_audit_event(username, role, "STREAM", question, f"BLOCKED: {violation}", [])

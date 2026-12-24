@@ -4,6 +4,9 @@ from app.auth.users import get_user_role, verify_credentials
 from app.guardrails.guardrail import check_input_guardrail
 from app.utils.audit_logger import log_audit_event
 import pandas as pd
+import time
+
+from app.utils.request_trace import new_request_id, trace_event
 
 from app.utils.audit_reader import read_audit_events, summarize_events
 from app.ui import (
@@ -57,6 +60,8 @@ def show_chat_page():
         render_empty_state(role)
 
     if prompt := st.chat_input("Ask a question about company policy..."):
+        trace_id = new_request_id()
+        trace_event(trace_id, "request", "started", decision="pending")
         st.session_state.chat_history.append({"role": "user", "content": prompt})
         with st.chat_message("user", avatar=AVATARS["user"]):
             st.markdown(prompt)
@@ -77,11 +82,19 @@ def show_chat_page():
                 trace_event(trace_id, "final_decision", "ok", decision="greeting_response")
                 log_audit_event(username, role, "CHAT", prompt, "PASSED", sources)
             else:
-                violation_msg = check_input_guardrail(prompt)
+                guardrail_started = time.perf_counter()
+                violation_msg = check_input_guardrail(prompt, trace_id=trace_id)
+                trace_event(
+                    trace_id, "input_guardrail", "refused" if violation_msg else "allowed",
+                    elapsed_ms=(time.perf_counter() - guardrail_started) * 1000,
+                    decision="refuse" if violation_msg else "allow",
+                    reason_code="guardrail_block" if violation_msg else "passed",
+                )
                 if violation_msg:
                     response_text = f"⚠️ {violation_msg}"
                     st.warning(response_text)
                     sources = []
+                    trace_event(trace_id, "final_decision", "refused", decision="input_guardrail_block")
                     log_audit_event(username, role, "CHAT", prompt, f"BLOCKED: {violation_msg}", [])
                 else:
                     response_text, sources = generate_response_with_sources(
@@ -89,6 +102,7 @@ def show_chat_page():
                         prompt,
                         username=username,
                         input_guardrail_checked=True,
+                        trace_id=trace_id,
                     )
                     st.write_stream(iter([response_text]))
                     log_audit_event(username, role, "CHAT", prompt, "PASSED", sources)

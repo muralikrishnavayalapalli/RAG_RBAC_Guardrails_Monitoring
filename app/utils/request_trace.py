@@ -4,6 +4,10 @@ from uuid import uuid4
 
 _trace_logger = logging.getLogger("request_trace")
 _trace_logger.setLevel(logging.INFO)
+if not _trace_logger.hasHandlers():
+    _trace_handler = logging.StreamHandler()
+    _trace_handler.setFormatter(logging.Formatter("%(message)s"))
+    _trace_logger.addHandler(_trace_handler)
 
 
 def new_request_id() -> str:
