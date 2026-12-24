@@ -11,7 +11,7 @@ from app.auth.users import get_user_role
 from app.guardrails.guardrail import check_input_guardrail, check_output_guardrail
 from app.retrieval.hybrid_rerank import bm25_search, reciprocal_rank_fusion, rerank_documents
 from app.utils.index_state import get_index_generation, get_active_collection_name
-from app.utils.request_trace import trace_event
+from app.utils.request_trace import new_request_id, trace_event
 
 try:
     from langchain_chroma import Chroma
@@ -233,14 +233,15 @@ def generate_response_with_sources(
     persist_directory: str = "./chroma_db",
     input_guardrail_checked: bool = False,
     show_context: bool = False,
+    trace_id: str = None,
 ):
     """Retrieve once, generate from those exact chunks, and return matching citations."""
-    trace_id = uuid4().hex
+    trace_id = trace_id or new_request_id()
     trace_event(trace_id, "request", "started", decision="pending")
     if not input_guardrail_checked:
         started = time.perf_counter()
         try:
-            violation = check_input_guardrail(question)
+            violation = check_input_guardrail(question, trace_id=trace_id)
         except Exception:
             trace_event(trace_id, "input_guardrail", "error", elapsed_ms=_elapsed_ms(started), decision="blocked", reason_code="guardrail_error")
             raise
