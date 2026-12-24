@@ -85,13 +85,18 @@ def check_scope(question: str) -> bool:
 
 
 def check_input_guardrail(question: str) -> str:
+    from app.utils.request_trace import trace_event
+
     if question.lower().strip() in GREETINGS:
         return None
     if detect_prompt_injection(question):
+        trace_event(None, "input_guardrail", "blocked", decision="refuse", reason_code="prompt_injection")
         return "Security Violation: Potential prompt injection or adversarial override detected."
     if detect_pii(question):
+        trace_event(None, "input_guardrail", "blocked", decision="refuse", reason_code="pii_detected")
         return "Security Violation: Query contains sensitive personal information. Please remove it."
     if not check_scope(question):
+        trace_event(None, "input_guardrail", "blocked", decision="refuse", reason_code="out_of_scope")
         return "Out-of-Scope: I can only answer questions related to company operations."
     return None
 

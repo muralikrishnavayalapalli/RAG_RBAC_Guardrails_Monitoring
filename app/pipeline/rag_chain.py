@@ -4,12 +4,15 @@ from langchain_groq import ChatGroq
 from langchain_chroma import Chroma
 from dotenv import load_dotenv
 import os
+import time
+from uuid import uuid4
 
 from app.embeddings import get_embeddings
 from app.auth.users import get_user_role
 from app.guardrails.guardrail import check_input_guardrail, check_output_guardrail
 from app.retrieval.hybrid_rerank import bm25_search, reciprocal_rank_fusion, rerank_documents
 from app.utils.index_state import get_index_generation, get_active_collection_name
+from app.utils.request_trace import trace_event
 
 try:
     from langchain_chroma import Chroma
@@ -146,6 +149,7 @@ def retrieve_contexts(
     persist_directory: str = "./chroma_db",
     vectorstore=None,
     top_k: int = 3,
+    trace_id: str = None,
 ):
     """Hybrid retrieval: dense + BM25 -> RRF -> cross-encoder rerank."""
     if vectorstore is None:
@@ -157,13 +161,32 @@ def retrieve_contexts(
     search_kwargs = {"k": 6}
     if role != "admin":
         search_kwargs["filter"] = {"$or": [{"role": role}, {"role": "general"}]}
+    started = time.perf_counter()
     dense_docs = vectorstore.as_retriever(search_kwargs=search_kwargs).invoke(question)
-    sparse_docs = bm25_search(
-        question, role, top_k=6, vectorstore=vectorstore, persist_directory=persist_directory
-    )
+    trace_event(trace_id, "dense_retrieval", "ok", elapsed_ms=_elapsed_ms(started), document_ids=_safe_document_ids(dense_docs))
+    started = time.perf_counter()
+    sparse_docs = bm25_search(question, role, top_k=6, vectorstore=vectorstore, persist_directory=persist_directory)
+    trace_event(trace_id, "bm25_retrieval", "ok", elapsed_ms=_elapsed_ms(started), document_ids=_safe_document_ids(sparse_docs))
+    started = time.perf_counter()
     fused = reciprocal_rank_fusion(dense_docs, sparse_docs)
     candidates = [doc for doc, _score in fused[:8]]
-    return rerank_documents(question, candidates, top_k=top_k)
+    trace_event(trace_id, "fusion", "ok", elapsed_ms=_elapsed_ms(started), candidate_document_ids=_safe_document_ids(candidates))
+    started = time.perf_counter()
+    reranked = rerank_documents(question, candidates, top_k=top_k)
+    trace_event(trace_id, "reranking", "ok", elapsed_ms=_elapsed_ms(started), reranked_document_ids=_safe_document_ids(reranked))
+    return reranked
+
+
+def _elapsed_ms(started: float) -> float:
+    return round((time.perf_counter() - started) * 1000, 2)
+
+
+def _safe_document_ids(docs: list) -> list:
+    identifiers = []
+    for doc in docs:
+        metadata = doc.metadata or {}
+        identifiers.append(str(metadata.get("chunk_id") or metadata.get("id") or _document_id(doc))[:100])
+    return identifiers[:20]
 
 
 def _document_id(doc) -> str:
@@ -209,31 +232,68 @@ def generate_response_with_sources(
     show_context: bool = False,
 ):
     """Retrieve once, generate from those exact chunks, and return matching citations."""
+    trace_id = uuid4().hex
+    trace_event(trace_id, "request", "started", decision="pending")
     if not input_guardrail_checked:
-        violation = check_input_guardrail(question)
+        started = time.perf_counter()
+        try:
+            violation = check_input_guardrail(question)
+        except Exception:
+            trace_event(trace_id, "input_guardrail", "error", elapsed_ms=_elapsed_ms(started), decision="blocked", reason_code="guardrail_error")
+            raise
+        trace_event(trace_id, "input_guardrail", "ok", elapsed_ms=_elapsed_ms(started), decision="allow" if not violation else "refuse")
         if violation:
+            trace_event(trace_id, "final_decision", "refused", decision="input_guardrail_block")
             return violation, []
 
-    cached = _cache_lookup_entry(role, question, persist_directory)
+    started = time.perf_counter()
+    try:
+        cached = _cache_lookup_entry(role, question, persist_directory)
+    except Exception:
+        trace_event(trace_id, "cache_lookup", "error", elapsed_ms=_elapsed_ms(started), reason_code="cache_error")
+        raise
+    trace_event(trace_id, "cache_lookup", "ok", elapsed_ms=_elapsed_ms(started), decision="hit" if cached is not None else "miss")
     if cached is not None:
+        trace_event(trace_id, "final_decision", "ok", decision="cache_response")
         return cached["answer"], cached.get("sources", [])
 
-    docs = retrieve_contexts(role, question, persist_directory=persist_directory, top_k=3)
-    chain = _build_prompt_chain()
-    formatted_context = format_docs(docs)
-    if show_context:
-        print("\n--- EXACT LLM CONTEXT ---\n" + formatted_context + "\n--- END LLM CONTEXT ---\n")
-    raw_response = chain.invoke(
-        {"context": formatted_context, "question": question},
-        config={
-            "run_name": "rbac_rag_chat",
-            "tags": [f"role:{role}"],
-            "metadata": {"username": username, "role": role},
-        },
-    )
-    safe_response = check_output_guardrail(raw_response)
+    started = time.perf_counter()
+    try:
+        docs = retrieve_contexts(role, question, persist_directory=persist_directory, top_k=3, trace_id=trace_id)
+    except Exception:
+        trace_event(trace_id, "retrieval", "error", elapsed_ms=_elapsed_ms(started), reason_code="retrieval_error")
+        raise
+    trace_event(trace_id, "retrieval", "ok", elapsed_ms=_elapsed_ms(started), document_ids=_safe_document_ids(docs))
+
+    started = time.perf_counter()
+    try:
+        chain = _build_prompt_chain()
+        formatted_context = format_docs(docs)
+        if show_context:
+            print("\n--- EXACT LLM CONTEXT ---\n" + formatted_context + "\n--- END LLM CONTEXT ---\n")
+        raw_response = chain.invoke(
+            {"context": formatted_context, "question": question},
+            config={
+                "run_name": "rbac_rag_chat",
+                "tags": [f"role:{role}"],
+                "metadata": {"username": username, "role": role},
+            },
+        )
+    except Exception:
+        trace_event(trace_id, "generation", "error", elapsed_ms=_elapsed_ms(started), reason_code="generation_error")
+        raise
+    trace_event(trace_id, "generation", "ok", elapsed_ms=_elapsed_ms(started))
+
+    started = time.perf_counter()
+    try:
+        safe_response = check_output_guardrail(raw_response)
+    except Exception:
+        trace_event(trace_id, "output_guardrail", "error", elapsed_ms=_elapsed_ms(started), reason_code="output_guardrail_error")
+        raise
+    trace_event(trace_id, "output_guardrail", "ok", elapsed_ms=_elapsed_ms(started), decision="redacted_or_passed")
     sources = [] if safe_response.strip() == NEUTRAL_FALLBACK else format_sources(docs)
     _cache_store(role, question, safe_response, sources, persist_directory)
+    trace_event(trace_id, "final_decision", "ok", decision="fallback" if safe_response.strip() == NEUTRAL_FALLBACK else "answer_returned")
     return safe_response, sources
 
 

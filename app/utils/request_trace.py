@@ -1,0 +1,25 @@
+import json
+import logging
+from uuid import uuid4
+
+_trace_logger = logging.getLogger("request_trace")
+
+
+def trace_event(request_id: str = None, step: str = "unknown", status: str = "ok", **details) -> None:
+    """Emit an allowlisted, content-free trace; telemetry must never fail a request."""
+    try:
+        allowed = {"elapsed_ms", "document_ids", "candidate_document_ids", "reranked_document_ids", "decision", "reason_code"}
+        event = {"request_id": request_id or uuid4().hex, "step": str(step)[:40], "status": str(status)[:20]}
+        for key, value in details.items():
+            if key not in allowed:
+                continue
+            if key.endswith("document_ids"):
+                event[key] = [str(item)[:100] for item in (value or [])[:20]]
+            elif key == "elapsed_ms":
+                event[key] = max(0.0, float(value))
+            else:
+                event[key] = str(value)[:40]
+        _trace_logger.info(json.dumps(event, ensure_ascii=True))
+    except Exception:
+        # Tracing is best-effort and must not change chat behavior.
+        pass
