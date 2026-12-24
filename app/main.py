@@ -16,6 +16,7 @@ from app.auth.users import verify_credentials, get_user_role, create_access_toke
 from app.embeddings import get_embeddings
 from app.guardrails.guardrail import check_input_guardrail
 from app.pipeline.rag_chain import generate_response_with_sources
+from app.utils.small_talk import get_small_talk_response
 from app.utils.audit_logger import log_audit_event
 from app.utils.request_trace import new_request_id, trace_event
 from app.utils.audit_reader import read_audit_events, summarize_events
@@ -148,6 +149,11 @@ def chat(request: ChatRequest, user=Depends(get_current_user)):
     username = user["username"]
     role = user["role"]
 
+    small_talk_response = get_small_talk_response(request.question)
+    if small_talk_response:
+        log_audit_event(username, role, "CHAT", request.question, "PASSED", [])
+        return {"response": small_talk_response, "sources": [], "role": role}
+
     trace_id = new_request_id()
     trace_event(trace_id, "request", "started", decision="pending")
     guardrail_started = time.perf_counter()
@@ -184,6 +190,13 @@ def chat_stream(question: str = Query(...), user=Depends(get_current_user)):
         trace_event(trace_id, "request", "started", decision="pending")
         yield f"data: {json.dumps({'event': 'metadata', 'role': role})}\n\n"
         yield f"data: {json.dumps({'event': 'checking'})}\n\n"
+
+        small_talk_response = get_small_talk_response(question)
+        if small_talk_response:
+            log_audit_event(username, role, "STREAM", question, "PASSED", [])
+            yield f"data: {json.dumps({'event': 'token', 'token': small_talk_response})}\\n\\n"
+            yield f"data: {json.dumps({'event': 'done', 'sources': []})}\\n\\n"
+            return
 
         guardrail_started = time.perf_counter()
         try:

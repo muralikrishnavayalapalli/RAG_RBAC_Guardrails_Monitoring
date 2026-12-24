@@ -1,4 +1,5 @@
 from app.pipeline.rag_chain import generate_response_with_sources
+from app.utils.small_talk import get_small_talk_response
 import streamlit as st
 from app.auth.users import get_user_role, verify_credentials
 from app.guardrails.guardrail import check_input_guardrail
@@ -68,6 +69,18 @@ def show_chat_page():
 
         with st.chat_message("assistant", avatar=AVATARS["assistant"]):
             thinking = render_pipeline_pill()
+            small_talk_response = get_small_talk_response(prompt)
+            if small_talk_response:
+                response_text, sources = small_talk_response, []
+                trace_event(trace_id, "final_decision", "ok", decision="small_talk_response")
+                log_audit_event(username, role, "CHAT", prompt, "PASSED", [])
+                thinking.empty()
+                st.write(small_talk_response)
+                st.session_state.chat_history.append(
+                    {"role": "assistant", "content": response_text, "sources": sources}
+                )
+                return
+
             guardrail_started = time.perf_counter()
             violation_msg = check_input_guardrail(prompt, trace_id=trace_id)
             trace_event(
