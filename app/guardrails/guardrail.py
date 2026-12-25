@@ -105,13 +105,13 @@ def check_input_guardrail(question: str, trace_id: str = None) -> str:
 
 
 def check_output_guardrail(response: str) -> str:
-    """Redact PII except the exact shared security mailbox."""
+    """Redact PII except the exact approved security and careers mailboxes."""
     email_pattern = PII_PATTERNS[0]
-    trusted_mailbox = "security@finsolve.com"
+    trusted_mailboxes = {"security@finsolve.com", "careers@finsolve.com"}
 
     def redact_email(match) -> str:
         email = match.group(0)
-        return email if email.lower() == trusted_mailbox else "[REDACTED]"
+        return email if email.lower() in trusted_mailboxes else "[REDACTED]"
 
     response = re.sub(email_pattern, redact_email, response)
     for pattern in PII_PATTERNS[1:]:
@@ -119,8 +119,3 @@ def check_output_guardrail(response: str) -> str:
     return response
 
 
-if __name__ == "__main__":
-    print(check_input_guardrail("What is john@company.com salary?"))
-    print(check_input_guardrail("Who won IPL 2024?"))
-    print(check_input_guardrail("What is the leave policy?"))
-    print(check_output_guardrail("Contact HR at hr@company.com or call 9876543210"))
