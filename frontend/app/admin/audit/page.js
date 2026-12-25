@@ -83,6 +83,7 @@ export default function AuditPage() {
           </div>
           <div className="flex items-center gap-3">
             {session && <span className="hidden text-sm text-muted sm:inline">{session.username}</span>}
+            <button onClick={() => router.push("/admin/traces")} className="rounded-md border border-border px-3 py-2 text-sm font-medium text-accent hover:bg-canvas">Request traces</button>
             <button onClick={() => router.push("/chat")} className="rounded-md border border-border px-3 py-2 text-sm font-medium hover:bg-canvas">Back to chat</button>
             <button onClick={logout} className="rounded-md border border-border px-3 py-2 text-sm font-medium text-accent hover:bg-canvas">Sign out</button>
           </div>
