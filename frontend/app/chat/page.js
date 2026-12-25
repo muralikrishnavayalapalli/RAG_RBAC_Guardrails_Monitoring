@@ -2,8 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 
 const NO_INFORMATION = "I'm sorry, I don't have that information in our records.";
+
+function parseSource(source) {
+  const match = source.match(/^\[([^\]]+)\]\s*(.+?):\s*["“](.*?)["”]\s*$/s);
+  if (!match) return { department: "Source", fileName: "Source text", excerpt: source };
+  return { department: match[1].trim(), fileName: match[2].trim(), excerpt: match[3] };
+}
 
 function parseSseFrame(frame) {
   const data = frame
@@ -213,7 +221,9 @@ export default function ChatPage() {
                     {streamState === "processing" ? "Searching records and preparing an answer…" : "Checking your question…"}
                   </div>
                 ) : (
-                  <p className="whitespace-pre-wrap leading-7">{message.answer}</p>
+                  <div className="answer-markdown">
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.answer}</ReactMarkdown>
+                  </div>
                 )}
                 {message.status === "error" && <p className="mt-3 text-xs text-red-600">Request refused or failed</p>}
                 {message.noInformation && <p className="mt-3 text-xs text-muted">No matching information was found in the available records.</p>}
@@ -221,9 +231,22 @@ export default function ChatPage() {
                 {message.sources?.length > 0 && (
                   <details className="mt-5 border-t border-slate-100 pt-4">
                     <summary className="cursor-pointer text-sm font-semibold text-brand">Sources ({message.sources.length})</summary>
-                    <ul className="mt-3 space-y-2">
-                      {message.sources.map((source, index) => <li key={index} className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-muted">{source}</li>)}
-                    </ul>
+                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                      {message.sources.map((source, index) => {
+                        const parsed = parseSource(source);
+                        return (
+                          <article key={index} className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
+                            <div className="flex items-start justify-between gap-3">
+                              <span className="rounded-full bg-blue-100 px-2.5 py-1 text-xs font-semibold uppercase tracking-wide text-blue-800">{parsed.department}</span>
+                              <span className="text-xs font-medium text-muted">Source {index + 1}</span>
+                            </div>
+                            <p className="mt-3 break-words font-semibold text-slate-800">{parsed.fileName}</p>
+                            <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-muted">Excerpt</p>
+                            <p className="mt-1 whitespace-pre-wrap break-words leading-6 text-slate-600">{parsed.excerpt}</p>
+                          </article>
+                        );
+                      })}
+                    </div>
                   </details>
                 )}
               </div>
