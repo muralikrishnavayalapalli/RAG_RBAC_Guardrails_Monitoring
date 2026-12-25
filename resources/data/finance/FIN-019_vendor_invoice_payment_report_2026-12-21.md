@@ -11,7 +11,7 @@ Pending invoice value for approval/validation: ₹18,75,000 across pending appro
 Payments completed: 96 completed payments | Awaiting release: 8 approved payments pending release authorization | Scheduled: 4 approved payments assigned a future payment-run date | Payment records: 108 total payment records.
 Payment-record reconciliation: 96 completed payments + 8 awaiting-release payments + 4 scheduled payments = 108 total payment records.
 "Scheduled" means approved and assigned a future payment-run date. "Awaiting release" means approved but still requires release authorization. Neither category is completed.
-Payment cycle is separate from monthly invoice intake. Awaiting-release backlog: 8 payments awaiting release, valued at ₹6,20,000. Scheduled: 4 payments, valued at ₹3,10,000.
+Payment cycle is separate from monthly invoice intake. Awaiting-release backlog: 8 payments awaiting release, valued at ₹6,20,000. Scheduled: 4 scheduled payments, valued at ₹3,10,000.
 
 ## Details
 Fictional aggregate report. Invoice statuses reconcile to 145 total invoices. Payment statuses reconcile to 108 total payment records (96 completed payments + 8 awaiting-release payments + 4 scheduled payments). Scheduled and awaiting-release amounts are separate; don't add them to completed payments.
