@@ -76,7 +76,7 @@ export default function AuditPage() {
   return (
     <main className="min-h-screen bg-canvas">
       <header className="border-b border-border bg-surface">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4 md:px-8">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 md:px-8">
           <div>
             <p className="font-semibold">Knowledge Desk</p>
             <p className="text-xs text-muted">Admin · Security audit summary</p>
@@ -84,12 +84,12 @@ export default function AuditPage() {
           <div className="flex items-center gap-3">
             {session && <span className="hidden text-sm text-muted sm:inline">{session.username}</span>}
             <button onClick={() => router.push("/chat")} className="rounded-md border border-border px-3 py-2 text-sm font-medium hover:bg-canvas">Back to chat</button>
-            <button onClick={logout} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium hover:bg-slate-50">Sign out</button>
+            <button onClick={logout} className="rounded-md border border-border px-3 py-2 text-sm font-medium text-accent hover:bg-canvas">Sign out</button>
           </div>
         </div>
       </header>
 
-      <section className="mx-auto max-w-5xl px-4 py-8 md:px-8">
+      <section className="mx-auto max-w-6xl px-4 py-8 md:px-8">
         <div className="mb-6">
           <h1 className="text-lg font-semibold">Audit overview</h1>
           <p className="mt-2 text-sm text-muted">Aggregated security audit counts. This view does not expose raw prompts or individual log entries.</p>

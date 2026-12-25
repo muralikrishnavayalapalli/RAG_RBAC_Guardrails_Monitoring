@@ -36,6 +36,7 @@ export default function ChatPage() {
   const abortRef = useRef(null);
   const submittingRef = useRef(false);
   const bottomRef = useRef(null);
+  const inputRef = useRef(null);
   const [expandedSources, setExpandedSources] = useState({});
   const [session, setSession] = useState(null);
   const [sessionLoading, setSessionLoading] = useState(true);
@@ -86,6 +87,7 @@ export default function ChatPage() {
 
     submittingRef.current = true;
     setQuestion("");
+    if (inputRef.current) inputRef.current.style.height = "40px";
     setPageError("");
     setActive(true);
     setStreamState("checking");
@@ -184,7 +186,7 @@ export default function ChatPage() {
   return (
     <main className="min-h-screen bg-canvas">
       <header className="sticky top-0 z-10 border-b border-border bg-surface">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4 md:px-8">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 md:px-8">
           <div className="flex items-center gap-3">
             <span className="flex h-8 w-8 items-center justify-center rounded-md border border-border text-sm font-semibold text-accent">KD</span>
             <div>
@@ -195,7 +197,7 @@ export default function ChatPage() {
           <div className="flex items-center gap-3">
             {session && <div className="hidden text-right sm:block"><p className="text-sm font-medium">{session.username}</p><p className="text-xs capitalize text-muted">{session.role} role</p></div>}
             {session?.role === "admin" && <button onClick={() => router.push("/admin/audit")} className="rounded-lg border border-border px-3 py-2 text-sm font-medium hover:bg-canvas">Audit</button>}
-            <button onClick={logout} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium hover:bg-slate-50">Sign out</button>
+            <button onClick={logout} className="rounded-md border border-border px-3 py-2 text-sm font-medium text-accent hover:bg-canvas">Sign out</button>
           </div>
         </div>
       </header>
@@ -231,11 +233,11 @@ export default function ChatPage() {
                     {streamState === "processing" ? "Searching records and preparing an answer…" : "Checking your question…"}
                   </div>
                 ) : (
-                  <div className={message.status === "error" ? "answer-markdown rounded-md border border-error/30 bg-error/5 p-3 text-error" : message.noInformation ? "answer-markdown rounded-md bg-canvas p-3 text-muted" : "answer-markdown"}>
+                  <div className={message.status === "error" && !/^(Out-of-Scope:|Security Violation:)/i.test(message.answer.trim()) ? "answer-markdown rounded-md border border-error/30 bg-error/5 p-3 text-error" : /^(Out-of-Scope:|Security Violation:)/i.test(message.answer.trim()) ? "answer-markdown rounded-md bg-canvas p-3 text-muted" : message.noInformation ? "answer-markdown rounded-md bg-canvas p-3 text-muted" : "answer-markdown"}>
                     <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.answer}</ReactMarkdown>
                   </div>
                 )}
-                {message.status === "error" && <p className="mt-3 text-xs font-medium text-error">Request failed</p>}
+                {message.status === "error" && !/^(Out-of-Scope:|Security Violation:)/i.test(message.answer.trim()) && <p className="mt-3 text-xs font-medium text-error">Request failed</p>}
                 {message.noInformation && <p className="mt-3 text-xs text-muted">No matching information was found in the available records.</p>}
                 {message.status === "stopped" && <p className="mt-2 text-xs text-muted">You stopped this response.</p>}
                 {message.sources?.length > 0 && (
@@ -252,8 +254,8 @@ export default function ChatPage() {
                             </div>
                             <p className="mt-3 break-words font-semibold text-text">{parsed.fileName}</p>
                             <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-muted">Excerpt</p>
-                            <p className={`mt-1 break-words text-sm leading-6 text-muted ${expandedSources[index] ? "whitespace-pre-wrap" : "line-clamp-3"}`}>{parsed.excerpt}</p>
-                            {parsed.excerpt.length > 180 && <button type="button" onClick={() => setExpandedSources((current) => ({ ...current, [index]: !current[index] }))} className="mt-1 text-xs font-medium text-accent hover:text-accentHover">{expandedSources[index] ? "Show less" : "Show more"}</button>}
+                            <p className={`mt-1 break-words text-sm leading-6 text-muted ${expandedSources[`${message.id}:${index}`] ? "whitespace-pre-wrap" : "line-clamp-3"}`}>{parsed.excerpt}</p>
+                            {parsed.excerpt.length > 180 && <button type="button" onClick={() => setExpandedSources((current) => ({ ...current, [`${message.id}:${index}`]: !current[`${message.id}:${index}`] }))} className="mt-1 text-xs font-medium text-accent hover:text-accentHover">{expandedSources[`${message.id}:${index}`] ? "Show less" : "Show more"}</button>}
                           </article>
                         );
                       })}
@@ -270,14 +272,14 @@ export default function ChatPage() {
         <form onSubmit={submitQuestion} className="mt-4 rounded-lg border border-border bg-surface p-2">
           <label htmlFor="question" className="sr-only">Ask a question</label>
           <div className="flex items-end gap-3">
-            <textarea id="question" rows={1} value={question} onChange={(event) => { setQuestion(event.target.value); event.target.style.height = "auto"; event.target.style.height = `${Math.min(event.target.scrollHeight, 120)}px`; }} onKeyDown={(event) => {
+            <textarea ref={inputRef} id="question" rows={1} value={question} onChange={(event) => { setQuestion(event.target.value); event.target.style.height = "auto"; event.target.style.height = `${Math.min(event.target.scrollHeight, 120)}px`; }} onKeyDown={(event) => {
               if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
               event.preventDefault();
               if (!question.trim() || active || submittingRef.current) return;
               event.currentTarget.form?.requestSubmit();
             }} disabled={active} placeholder="Ask a question about company knowledge…" className="max-h-[120px] min-h-[40px] flex-1 resize-none overflow-y-auto rounded-md border-0 bg-transparent px-3 py-2 text-sm leading-5 outline-none disabled:bg-canvas" />
             {active ? (
-              <button type="button" onClick={stopResponse} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold hover:bg-slate-50">Stop</button>
+              <button type="button" onClick={stopResponse} className="rounded-md border border-border px-3 py-2 text-sm font-medium text-accent hover:bg-canvas">Stop</button>
             ) : (
               <button type="submit" disabled={!question.trim()} className="rounded-md bg-accent px-3 py-2 text-sm font-medium text-white hover:bg-accentHover disabled:cursor-not-allowed disabled:opacity-50">Send</button>
             )}
