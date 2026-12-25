@@ -17,6 +17,7 @@ SMALL_TALK_RESPONSES.update({
     "that's great": FRIENDLY_ACKNOWLEDGEMENT_RESPONSE,
     "thats great": FRIENDLY_ACKNOWLEDGEMENT_RESPONSE,
     "nice": FRIENDLY_ACKNOWLEDGEMENT_RESPONSE,
+    "ok": FRIENDLY_ACKNOWLEDGEMENT_RESPONSE,
     "okay": FRIENDLY_ACKNOWLEDGEMENT_RESPONSE,
 })
 
@@ -24,9 +25,10 @@ _POLITE_SMALL_TALK = re.compile(
     r"^(?:(?:hi|hello|hey|hii|hola|good morning|good afternoon|good evening)"
     r"(?: there)?(?:,?\s+(?:how are you|how's it going|hope you are well))?"
     r"|(?:how are you|how's it going|hope you are well)"
-    r"|(?:thanks|thank you|thx)(?:\s+(?:you too|and you))?"
+    r"|(?:thanks|thank you|thx)(?:\s+(?:you too|and you|bye))?"
+    r"|(?:ok|okay)(?:\s+thanks)?"
     r"|(?:bye|goodbye|see you|take care)"
-    r"|(?:thank you bye|bye take care)"
+    r"|(?:thank you bye|thanks bye|bye take care)"
     r"|(?:you are welcome|no problem|cheers))"
     r"(?:\s+(?:and|also)\s+(?:thanks|thank you|bye|goodbye|take care|see you|hi|hello|hey))?$",
     re.IGNORECASE,
@@ -35,12 +37,12 @@ _POLITE_SMALL_TALK = re.compile(
 
 def get_small_talk_response(message: str):
     """Return a fixed reply only when the entire message is conversational small talk."""
-    normalized = re.sub(r"[!?.,]+", "", message.strip().lower())
+    normalized = re.sub(r"[!?.,]+", "", message.strip().lower().replace("’", "'"))
     normalized = re.sub(r"\s+", " ", normalized)
     if normalized in SMALL_TALK_RESPONSES:
         if normalized in {"bye", "take care", "see you"}:
             return FAREWELL_RESPONSE
-        if normalized in {"that's great", "thats great", "nice", "okay"}:
+        if normalized in {"that's great", "thats great", "nice", "ok", "okay"}:
             return FRIENDLY_ACKNOWLEDGEMENT_RESPONSE
         return SMALL_TALK_RESPONSES[normalized]
     if _POLITE_SMALL_TALK.fullmatch(normalized):
