@@ -52,3 +52,295 @@ Answer:
 """
 
 
+def _cosine_similarity(a, b) -> float:
+    dot = sum(x * y for x, y in zip(a, b))
+    norm_a = sum(x * x for x in a) ** 0.5
+    norm_b = sum(x * x for x in b) ** 0.5
+    return dot / (norm_a * norm_b) if norm_a and norm_b else 0.0
+
+
+def _cache_lookup_entry(role: str, question: str, persist_directory: str = "./chroma_db"):
+    """Return a cache entry only when both role and active index generation match."""
+    generation = get_index_generation(persist_directory)
+    query_vector = get_embeddings().embed_query(question)
+    best_entry, best_score = None, 0.0
+    for entry in SEMANTIC_CACHE:
+        if entry.get("role") != role or entry.get("generation") != generation:
+            continue
+        score = _cosine_similarity(query_vector, entry["vector"])
+        if score > best_score:
+            best_entry, best_score = entry, score
+    if best_entry is not None and best_score >= SEMANTIC_CACHE_THRESHOLD:
+        print(f"SEMANTIC CACHE HIT (similarity={best_score:.3f})")
+        return best_entry
+    return None
+
+
+def _cache_store(
+    role: str,
+    question: str,
+    answer: str,
+    sources: list = None,
+    persist_directory: str = "./chroma_db",
+) -> None:
+    if len(SEMANTIC_CACHE) >= SEMANTIC_CACHE_MAX_SIZE:
+        SEMANTIC_CACHE.pop(0)
+    SEMANTIC_CACHE.append({
+        "role": role,
+        "question": question,
+        "answer": answer,
+        "sources": list(sources or []),
+        "vector": get_embeddings().embed_query(question),
+        "generation": get_index_generation(persist_directory),
+    })
+
+
+def _build_prompt_chain():
+    return ChatPromptTemplate.from_template(RAG_PROMPT) | ChatGroq(
+        model="openai/gpt-oss-120b",
+        temperature=0,
+        timeout=45,
+        max_retries=2,
+    ) | StrOutputParser()
+
+
+def build_rag_chain(persist_directory: str, role: str):
+    """Build the LangChain-compatible hybrid RAG chain used by offline evaluation."""
+    if not os.path.exists(persist_directory):
+        raise FileNotFoundError(f"Vector database not found at {persist_directory}")
+    vectorstore = Chroma(
+        collection_name=get_active_collection_name(persist_directory),
+        persist_directory=persist_directory,
+        embedding_function=get_embeddings(),
+    )
+
+    search_kwargs = {"k": 6}
+    if role != "admin":
+        search_kwargs["filter"] = {"$or": [{"role": role}, {"role": "general"}]}
+    else:
+        print("Admin access granted: Searching all departments.")
+
+    retriever = vectorstore.as_retriever(search_kwargs=search_kwargs)
+
+    def retrieve_and_rerank(query: str):
+        return format_docs(retrieve_contexts(role, query, vectorstore=vectorstore))
+
+    chain = (
+        {
+            "context": lambda value: retrieve_and_rerank(value["question"]),
+            "question": lambda value: value["question"],
+        }
+        | ChatPromptTemplate.from_template(RAG_PROMPT)
+        | ChatGroq(
+            model="openai/gpt-oss-120b",
+            temperature=0,
+            timeout=45,
+            max_retries=2,
+        )
+        | StrOutputParser()
+    )
+    return chain, retriever
+
+
+def retrieve_contexts(
+    role: str,
+    question: str,
+    persist_directory: str = "./chroma_db",
+    vectorstore=None,
+    top_k: int = 3,
+    trace_id: str = None,
+):
+    """Hybrid retrieval: dense + BM25 -> RRF -> cross-encoder rerank."""
+    if vectorstore is None:
+        vectorstore = Chroma(
+            collection_name=get_active_collection_name(persist_directory),
+            persist_directory=persist_directory,
+            embedding_function=get_embeddings(),
+        )
+    search_kwargs = {"k": 6}
+    if role != "admin":
+        search_kwargs["filter"] = {"$or": [{"role": role}, {"role": "general"}]}
+    started = time.perf_counter()
+    dense_docs = vectorstore.as_retriever(search_kwargs=search_kwargs).invoke(question)
+    trace_event(trace_id, "dense_retrieval", "ok", elapsed_ms=_elapsed_ms(started), document_ids=_safe_document_ids(dense_docs))
+    started = time.perf_counter()
+    sparse_docs = bm25_search(question, role, top_k=6, vectorstore=vectorstore, persist_directory=persist_directory)
+    trace_event(trace_id, "bm25_retrieval", "ok", elapsed_ms=_elapsed_ms(started), document_ids=_safe_document_ids(sparse_docs))
+    started = time.perf_counter()
+    fused = reciprocal_rank_fusion(dense_docs, sparse_docs)
+    candidates = [doc for doc, _score in fused[:8]]
+    trace_event(trace_id, "fusion", "ok", elapsed_ms=_elapsed_ms(started), candidate_document_ids=_safe_document_ids(candidates))
+    started = time.perf_counter()
+    reranked = rerank_documents(question, candidates, top_k=top_k)
+    trace_event(trace_id, "reranking", "ok", elapsed_ms=_elapsed_ms(started), reranked_document_ids=_safe_document_ids(reranked))
+    return reranked
+
+
+def _elapsed_ms(started: float) -> float:
+    return round((time.perf_counter() - started) * 1000, 2)
+
+
+def _safe_document_ids(docs: list) -> list:
+    identifiers = []
+    for doc in docs:
+        try:
+            metadata = doc.metadata or {}
+            identifiers.append(str(_document_id(doc))[:100])
+        except Exception:
+            # Trace collection must not fail retrieval when a document is malformed.
+            continue
+    return identifiers[:20]
+
+
+def _document_id(doc) -> str:
+    """Extract a written document ID or use its source filename, never a metadata hash."""
+    for line in (doc.page_content or "").splitlines():
+        normalized = line.strip()
+        if normalized.lower().startswith("document id:"):
+            document_id = normalized.split(":", 1)[1].strip()
+            if document_id:
+                return document_id.upper()
+    source_file = (doc.metadata or {}).get("source")
+    if source_file:
+        return os.path.basename(str(source_file))
+    return "Unknown"
+
+
+def format_docs(docs):
+    """Include source IDs in LLM context so it can attribute claims."""
+    if not docs:
+        return "No relevant matching documents were found."
+    formatted = []
+    for doc in docs:
+        formatted.append(f"[Source Document ID: {_document_id(doc)}]\n{doc.page_content}")
+    return "\n\n".join(formatted)
+
+
+def format_sources(docs: list) -> list:
+    sources = []
+    for doc in docs:
+        department = doc.metadata.get("role", "general")
+        source_file = doc.metadata.get("source", "company doc")
+        snippet = check_output_guardrail(doc.page_content[:150].replace("\n", " ")) + "..."
+        sources.append(f'[{department.upper()}] {os.path.basename(source_file)}:"{snippet}"')
+    return sources
+
+
+def generate_response_with_sources(
+    role: str,
+    question: str,
+    username: str = None,
+    persist_directory: str = "./chroma_db",
+    input_guardrail_checked: bool = False,
+    show_context: bool = False,
+    trace_id: str = None,
+):
+    """Retrieve once, generate from those exact chunks, and return matching citations."""
+    trace_id = trace_id or new_request_id()
+    trace_event(trace_id, "request", "started", decision="pending")
+    if not input_guardrail_checked:
+        started = time.perf_counter()
+        try:
+            violation = check_input_guardrail(question, trace_id=trace_id)
+        except Exception:
+            trace_event(trace_id, "input_guardrail", "error", elapsed_ms=_elapsed_ms(started), decision="blocked", reason_code="guardrail_error")
+            raise
+        trace_event(trace_id, "input_guardrail", "ok", elapsed_ms=_elapsed_ms(started), decision="allow" if not violation else "refuse")
+        if violation:
+            trace_event(trace_id, "final_decision", "refused", decision="input_guardrail_block")
+            return violation, []
+
+    started = time.perf_counter()
+    try:
+        cached = _cache_lookup_entry(role, question, persist_directory)
+    except Exception:
+        trace_event(trace_id, "cache_lookup", "error", elapsed_ms=_elapsed_ms(started), reason_code="cache_error")
+        raise
+    trace_event(trace_id, "cache_lookup", "ok", elapsed_ms=_elapsed_ms(started), decision="hit" if cached is not None else "miss")
+    if cached is not None:
+        trace_event(trace_id, "final_decision", "ok", decision="cache_response")
+        return cached["answer"], cached.get("sources", [])
+
+    started = time.perf_counter()
+    try:
+        docs = retrieve_contexts(role, question, persist_directory=persist_directory, top_k=3, trace_id=trace_id)
+    except Exception:
+        trace_event(trace_id, "retrieval", "error", elapsed_ms=_elapsed_ms(started), reason_code="retrieval_error")
+        raise
+    trace_event(trace_id, "retrieval", "ok", elapsed_ms=_elapsed_ms(started), document_ids=_safe_document_ids(docs))
+
+    started = time.perf_counter()
+    try:
+        chain = _build_prompt_chain()
+        formatted_context = format_docs(docs)
+        if show_context:
+            print("\n--- EXACT LLM CONTEXT ---\n" + formatted_context + "\n--- END LLM CONTEXT ---\n")
+        raw_response = chain.invoke(
+            {"context": formatted_context, "question": question},
+            config={
+                "run_name": "rbac_rag_chat",
+                "tags": [f"role:{role}"],
+                "metadata": {"username": username, "role": role},
+            },
+        )
+    except Exception:
+        trace_event(trace_id, "generation", "error", elapsed_ms=_elapsed_ms(started), reason_code="generation_error")
+        raise
+    trace_event(trace_id, "generation", "ok", elapsed_ms=_elapsed_ms(started))
+
+    started = time.perf_counter()
+    try:
+        safe_response = check_output_guardrail(raw_response)
+    except Exception:
+        trace_event(trace_id, "output_guardrail", "error", elapsed_ms=_elapsed_ms(started), reason_code="output_guardrail_error")
+        raise
+    trace_event(trace_id, "output_guardrail", "ok", elapsed_ms=_elapsed_ms(started), decision="redacted_or_passed")
+    sources = [] if safe_response.strip() == NEUTRAL_FALLBACK else format_sources(docs)
+    _cache_store(role, question, safe_response, sources, persist_directory)
+    trace_event(trace_id, "final_decision", "ok", decision="fallback" if safe_response.strip() == NEUTRAL_FALLBACK else "answer_returned")
+    return safe_response, sources
+
+
+def get_retrieved_sources(role: str, question: str, persist_directory: str = "./chroma_db"):
+    """Compatibility helper; source labels use the production hybrid retrieval path."""
+    try:
+        docs = retrieve_contexts(role, question, persist_directory=persist_directory, top_k=3)
+        return format_sources(docs)
+    except Exception as exc:
+        return [f"Source info unavailable: {str(exc)}"]
+
+
+def ask_question(username: str, question: str, input_guardrail_checked: bool = False):
+    role = get_user_role(username)
+    if not role:
+        return "Access Denied: User not recognized."
+    answer, _sources = generate_response_with_sources(
+        role,
+        question,
+        username=username,
+        input_guardrail_checked=input_guardrail_checked,
+    )
+    return answer
+
+
+def stream_rag_question(
+    role: str,
+    question: str,
+    persist_directory: str = "./chroma_db",
+    username: str = None,
+    input_guardrail_checked: bool = False,
+):
+    """Secure SSE-compatible wrapper: only yields the fully redacted answer."""
+    answer, _sources = generate_response_with_sources(
+        role,
+        question,
+        username=username,
+        persist_directory=persist_directory,
+        input_guardrail_checked=input_guardrail_checked,
+    )
+    yield answer
+
+
+if __name__ == "__main__":
+    response = ask_question("Madhu", "How many candidates are onboarded in this year to the company?")
+    print(response)
