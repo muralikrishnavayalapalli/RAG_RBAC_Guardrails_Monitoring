@@ -8,9 +8,13 @@ import remarkGfm from "remark-gfm";
 const NO_INFORMATION = "I'm sorry, I don't have that information in our records.";
 
 function parseSource(source) {
-  const match = source.match(/^\[([^\]]+)\]\s*(.+?):\s*["“](.*?)["”]\s*$/s);
+  const match = source.match(/^\[([^\]]+)\]\s*([^:]+):\s*["“]?([\s\S]*?)["”]?\s*$/);
   if (!match) return { department: "Source", fileName: "Source text", excerpt: source };
-  return { department: match[1].trim(), fileName: match[2].trim(), excerpt: match[3] };
+  return {
+    department: match[1].trim(),
+    fileName: match[2].trim(),
+    excerpt: match[3].trim().replace(/^["“]/, "").replace(/["”]$/, "").trim(),
+  };
 }
 
 function parseSseFrame(frame) {
