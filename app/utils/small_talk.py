@@ -24,6 +24,7 @@ _POLITE_SMALL_TALK = re.compile(
     r"|(?:how are you|how's it going|hope you are well)"
     r"|(?:thanks|thank you|thx)(?:\s+(?:you too|and you))?"
     r"|(?:bye|goodbye|see you|take care)"
+    r"|(?:thank you bye|bye take care)"
     r"|(?:you are welcome|no problem|cheers))"
     r"(?:\s+(?:and|also)\s+(?:thanks|thank you|bye|goodbye|take care|see you|hi|hello|hey))?$",
     re.IGNORECASE,
