@@ -40,7 +40,7 @@ export async function POST(request) {
       );
     }
 
-    if (!data.access_token || !data.username || !data.role) {
+    if (!data.access_token || !data.username || !data.role || data.token_type?.toLowerCase() !== "bearer") {
       return NextResponse.json({ detail: "Unexpected authentication response from API" }, { status: 502 });
     }
 
@@ -51,7 +51,7 @@ export async function POST(request) {
       role: data.role,
     }), {
       httpOnly: true,
-      secure: process.env.AUTH_COOKIE_SECURE === "true",
+      secure: process.env.NODE_ENV === "production" || process.env.AUTH_COOKIE_SECURE === "true",
       sameSite: "lax",
       path: "/",
       maxAge: MAX_AGE_SECONDS,

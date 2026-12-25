@@ -52,7 +52,7 @@ export default function AuditPage() {
           return;
         }
         if (response.status === 403) {
-          setError("The API denied access. Audit access is controlled by your current server-side role.");
+          if (mounted) setError("The API denied access. Audit access is controlled by your current server-side role.");
           return;
         }
         if (!response.ok) throw new Error(data.detail || "Could not load audit summary.");

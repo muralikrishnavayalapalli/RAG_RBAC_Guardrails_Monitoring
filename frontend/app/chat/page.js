@@ -108,6 +108,7 @@ export default function ChatPage() {
       let answer = "";
       let sources = [];
       let finalStatus = "complete";
+      let receivedDone = false;
 
       while (true) {
         const { value, done } = await reader.read();
@@ -130,6 +131,7 @@ export default function ChatPage() {
             answer += event.token || "";
             updateLast({ answer, status: "complete" });
           } else if (event.event === "done") {
+            receivedDone = true;
             sources = Array.isArray(event.sources) ? event.sources.filter((source) => typeof source === "string") : [];
             updateLast({ answer, sources, status: "complete", noInformation: answer === NO_INFORMATION });
           } else if (event.event === "error") {
@@ -139,8 +141,8 @@ export default function ChatPage() {
         }
       }
 
-      if (finalStatus === "complete" && !answer) {
-        updateLast({ status: "error", answer: "The stream ended before an answer was received." });
+      if (finalStatus === "complete" && !receivedDone) {
+        updateLast({ status: "error", answer: "The stream ended before completion was confirmed." });
       }
     } catch (error) {
       if (error.name === "AbortError") {
