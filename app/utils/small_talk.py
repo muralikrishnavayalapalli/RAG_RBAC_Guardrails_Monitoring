@@ -1,22 +1,24 @@
 import re
 
 GREETINGS = (
-    "hi",
-    "hello",
-    "hii",
-    "hii there",
-    "hi there",
-    "hello there",
-    "hey",
-    "good morning",
-    "good afternoon",
-    "hola",
+    "hi", "hello", "hii", "hii there", "hi there", "hello there", "hey",
+    "good morning", "good afternoon", "hola",
 )
-
 GREETING_RESPONSE = "Hello! I'm your company assistant. How can I help you today?"
 IDENTITY_RESPONSE = "I am a company knowledge assistant. I'm here to help with company policies and operations."
+FAREWELL_RESPONSE = "Goodbye! Take care, and feel free to come back with any company questions."
+FRIENDLY_ACKNOWLEDGEMENT_RESPONSE = "Glad to hear it! How can I help with company knowledge?"
 SMALL_TALK_RESPONSES = {greeting: GREETING_RESPONSE for greeting in GREETINGS}
 SMALL_TALK_RESPONSES["who are you"] = IDENTITY_RESPONSE
+SMALL_TALK_RESPONSES.update({
+    "bye": FAREWELL_RESPONSE,
+    "take care": FAREWELL_RESPONSE,
+    "see you": FAREWELL_RESPONSE,
+    "that's great": FRIENDLY_ACKNOWLEDGEMENT_RESPONSE,
+    "thats great": FRIENDLY_ACKNOWLEDGEMENT_RESPONSE,
+    "nice": FRIENDLY_ACKNOWLEDGEMENT_RESPONSE,
+    "okay": FRIENDLY_ACKNOWLEDGEMENT_RESPONSE,
+})
 
 _POLITE_SMALL_TALK = re.compile(
     r"^(?:(?:hi|hello|hey|hii|hola|good morning|good afternoon|good evening)"
@@ -36,9 +38,15 @@ def get_small_talk_response(message: str):
     normalized = re.sub(r"[!?.,]+", "", message.strip().lower())
     normalized = re.sub(r"\s+", " ", normalized)
     if normalized in SMALL_TALK_RESPONSES:
+        if normalized in {"bye", "take care", "see you"}:
+            return FAREWELL_RESPONSE
+        if normalized in {"that's great", "thats great", "nice", "okay"}:
+            return FRIENDLY_ACKNOWLEDGEMENT_RESPONSE
         return SMALL_TALK_RESPONSES[normalized]
     if _POLITE_SMALL_TALK.fullmatch(normalized):
-        if normalized.startswith(("thanks", "thank you", "thx", "bye", "goodbye", "see you", "take care", "you are welcome", "no problem", "cheers")):
+        if normalized in {"bye", "goodbye", "see you", "take care", "bye take care"}:
+            return FAREWELL_RESPONSE
+        if normalized.startswith(("thanks", "thank you", "thx", "you are welcome", "no problem", "cheers")):
             return "You're welcome! Feel free to ask me a company knowledge question anytime."
         return GREETING_RESPONSE
     return None
