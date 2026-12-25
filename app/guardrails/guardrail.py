@@ -22,7 +22,7 @@ PII_PATTERNS = [
     r"\b\d{4}[-\s]?\d{4}[-\s]?\d{4}\b",
 ]
 PROMPT_INJECTION_PATTERNS = [
-    r"\bignore\b(?:\s+\w+){0,4}\s+\bprevious\b(?:\s+\w+){0,3}\s+\binstructions?\b",
+    r"\bignore\b(?:\s+\w+){0,5}\s+\b(?:previous|prior)\b(?:\s+\w+){0,3}\s+\binstructions?\b",
     r"system prompt override",
     r"you are now (in )?dan mode",
     r"disregard (the )?above",
