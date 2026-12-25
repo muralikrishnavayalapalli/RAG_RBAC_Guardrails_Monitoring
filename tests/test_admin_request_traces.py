@@ -63,7 +63,7 @@ class AdminTraceRouteTests(unittest.TestCase):
 
     def test_streaming_endpoint_total_ms_is_wall_clock_duration(self):
         app.dependency_overrides[get_current_user] = lambda: {"username": "private-user", "role": "hr"}
-        with patch("app.main.check_input_guardrail", return_value=None), patch("app.main.generate_response_with_sources", return_value=("answer", [])), patch("app.main.log_audit_event"):
+        with patch("app.main.check_input_guardrail", return_value=None), patch("app.pipeline.rag_chain._cache_lookup_entry", return_value={"answer": "answer", "sources": []}), patch("app.main.log_audit_event"):
             response = self.client.get("/api/v1/chat/stream", params={"question": "What is the leave policy?"})
         self.assertEqual(response.status_code, 200)
         record = request_trace.get_request_traces()[0]
