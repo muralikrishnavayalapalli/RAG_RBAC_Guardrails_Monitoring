@@ -18,7 +18,7 @@ from app.guardrails.guardrail import check_input_guardrail
 from app.pipeline.rag_chain import generate_response_with_sources
 from app.utils.small_talk import get_small_talk_response
 from app.utils.audit_logger import log_audit_event
-from app.utils.request_trace import new_request_id, trace_event
+from app.utils.request_trace import new_request_id, trace_event, get_request_traces
 from app.utils.audit_reader import read_audit_events, summarize_events
 from app.utils.index_state import get_active_collection_name, get_index_generation
 
@@ -155,7 +155,7 @@ def chat(request: ChatRequest, user=Depends(get_current_user)):
         return {"response": small_talk_response, "sources": [], "role": role}
 
     trace_id = new_request_id()
-    trace_event(trace_id, "request", "started", decision="pending")
+    trace_event(trace_id, "request", "started", decision="pending", role=role)
     guardrail_started = time.perf_counter()
     violation = check_input_guardrail(request.question, trace_id=trace_id)
     trace_event(
@@ -242,6 +242,14 @@ def chat_stream(question: str = Query(...), user=Depends(get_current_user)):
         event_generator(), media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+@app.get("/api/v1/traces")
+def request_traces(user=Depends(get_current_user)):
+    """Admin-only in-memory request trace summary."""
+    if user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="Admin role required")
+    return {"traces": get_request_traces()}
+
 
 @app.get("/api/v1/audit/summary")
 def audit_summary(user=Depends(get_current_user)):
