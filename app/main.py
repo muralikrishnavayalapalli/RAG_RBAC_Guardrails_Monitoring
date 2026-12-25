@@ -194,6 +194,7 @@ def chat_stream(question: str = Query(...), user=Depends(get_current_user)):
         small_talk_response = get_small_talk_response(question)
         if small_talk_response:
             log_audit_event(username, role, "STREAM", question, "PASSED", [])
+            trace_event(trace_id, "final_decision", "ok", decision="small_talk_completed")
             yield f"data: {json.dumps({'event': 'token', 'token': small_talk_response})}\n\n"
             yield f"data: {json.dumps({'event': 'done', 'sources': []})}\n\n"
             return
