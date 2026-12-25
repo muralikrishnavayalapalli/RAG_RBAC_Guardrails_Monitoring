@@ -30,6 +30,7 @@ function parseSseFrame(frame) {
 export default function ChatPage() {
   const router = useRouter();
   const abortRef = useRef(null);
+  const submittingRef = useRef(false);
   const bottomRef = useRef(null);
   const [session, setSession] = useState(null);
   const [sessionLoading, setSessionLoading] = useState(true);
@@ -76,8 +77,9 @@ export default function ChatPage() {
   async function submitQuestion(event) {
     event.preventDefault();
     const text = question.trim();
-    if (!text || active) return;
+    if (!text || active || submittingRef.current) return;
 
+    submittingRef.current = true;
     setQuestion("");
     setPageError("");
     setActive(true);
@@ -160,6 +162,7 @@ export default function ChatPage() {
       }
     } finally {
       abortRef.current = null;
+      submittingRef.current = false;
       setActive(false);
       setStreamState("");
     }
@@ -258,7 +261,12 @@ export default function ChatPage() {
         <form onSubmit={submitQuestion} className="sticky bottom-0 rounded-2xl border border-slate-200 bg-white p-3 shadow-panel">
           <label htmlFor="question" className="sr-only">Ask a question</label>
           <div className="flex items-end gap-3">
-            <textarea id="question" rows={2} value={question} onChange={(event) => setQuestion(event.target.value)} disabled={active} placeholder="Ask a question about company knowledge…" className="max-h-40 min-h-[52px] flex-1 resize-y rounded-xl border-0 px-3 py-2 outline-none focus:ring-2 focus:ring-blue-100 disabled:bg-slate-50" />
+            <textarea id="question" rows={2} value={question} onChange={(event) => setQuestion(event.target.value)} onKeyDown={(event) => {
+              if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              if (!question.trim() || active || submittingRef.current) return;
+              event.currentTarget.form?.requestSubmit();
+            }} disabled={active} placeholder="Ask a question about company knowledge…" className="max-h-40 min-h-[52px] flex-1 resize-y rounded-xl border-0 px-3 py-2 outline-none focus:ring-2 focus:ring-blue-100 disabled:bg-slate-50" />
             {active ? (
               <button type="button" onClick={stopResponse} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold hover:bg-slate-50">Stop</button>
             ) : (
