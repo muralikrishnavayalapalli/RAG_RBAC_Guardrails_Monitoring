@@ -187,7 +187,7 @@ def chat_stream(question: str = Query(...), user=Depends(get_current_user)):
 
     def event_generator():
         trace_id = new_request_id()
-        trace_event(trace_id, "request", "started", decision="pending")
+        trace_event(trace_id, "request", "started", decision="pending", role=role)
         yield f"data: {json.dumps({'event': 'metadata', 'role': role})}\n\n"
         yield f"data: {json.dumps({'event': 'checking'})}\n\n"
 

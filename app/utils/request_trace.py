@@ -1,5 +1,6 @@
 import json
 import logging
+import time
 from collections import OrderedDict
 from datetime import datetime, timezone
 from threading import Lock
@@ -37,7 +38,7 @@ def trace_event(request_id: str = None, step: str = "unknown", status: str = "ok
             else:
                 event[key] = str(value)[:40]
         with _TRACE_LOCK:
-            record = _REQUEST_TRACES.setdefault(event["request_id"], {"request_id": event["request_id"], "timestamp": event["timestamp"], "role": event.get("role", "unknown"), "steps": [], "status": "in_progress", "total_ms": 0.0, "document_ids": [], "cache_hit": False})
+            record = _REQUEST_TRACES.setdefault(event["request_id"], {"request_id": event["request_id"], "timestamp": event["timestamp"], "role": event.get("role", "unknown"), "steps": [], "status": "in_progress", "total_ms": 0.0, "_started_perf": time.perf_counter(), "document_ids": [], "cache_hit": False})
             record["steps"].append({"step": event["step"], "status": event["status"], "elapsed_ms": event.get("elapsed_ms", 0.0), "timestamp": event["timestamp"], "decision": event.get("decision"), "reason_code": event.get("reason_code")})
             for key in ("document_ids", "candidate_document_ids", "reranked_document_ids"):
                 for doc_id in event.get(key, []):
@@ -47,7 +48,7 @@ def trace_event(request_id: str = None, step: str = "unknown", status: str = "ok
                 record["cache_hit"] = event.get("decision") == "hit"
             if event.get("step") == "final_decision":
                 record["status"] = "refused" if event.get("status") == "refused" or event.get("decision") == "input_guardrail_block" else ("error" if event.get("status") == "error" else "completed")
-                record["total_ms"] = round(sum(item["elapsed_ms"] for item in record["steps"]), 2)
+                record["total_ms"] = round((time.perf_counter() - record.pop("_started_perf", time.perf_counter())) * 1000, 2)
             _REQUEST_TRACES.move_to_end(event["request_id"])
             while len(_REQUEST_TRACES) > _TRACE_LIMIT:
                 _REQUEST_TRACES.popitem(last=False)
