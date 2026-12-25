@@ -21,9 +21,14 @@ def test_format_docs_prefers_document_id_in_body_over_hash_metadata():
     assert "[Source Document ID: SAFE-001]" in format_docs([doc])
 
 
-def test_format_docs_uses_metadata_document_id_when_body_has_none():
-    doc = SimpleNamespace(page_content="Some source content.", metadata={"document_id": "POL-001"})
-    assert "[Source Document ID: POL-001]" in format_docs([doc])
+def test_format_docs_uses_source_filename_when_body_has_no_document_id():
+    doc = SimpleNamespace(
+        page_content="Some source content.",
+        metadata={"document_id": "POL-001", "source": "employee_handbook.md"},
+    )
+    formatted = format_docs([doc])
+    assert "[Source Document ID: employee_handbook.md]" in formatted
+    assert "[Source Document ID: POL-001]" not in formatted
 
 
 def test_prompt_uses_general_missing_reference_and_conflict_rules():
