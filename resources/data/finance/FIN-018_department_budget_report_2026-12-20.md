@@ -11,8 +11,3 @@ Transactions processed: 320 | Pending review: 18 | Pending value: ₹2,40,000.
 
 ## Details
 Fictional aggregate report. Four departments are within budget; one requires variance review. Pending transactions are not counted as processed. Review variance and validate 18 transactions before close.
-
-## Test questions
-- What are approved budget and actual expenditure? ₹50,00,000 approved, ₹38,50,000 spent.
-- What remains and utilization? ₹11,50,000 remains; 77% utilization.
-- Casually: Any expense claims waiting? 18 transactions worth ₹2,40,000 pending review.

@@ -14,8 +14,3 @@ Payment cycle is separate from monthly invoice intake. Awaiting-release backlog:
 
 ## Details
 Fictional aggregate report. Invoice statuses reconcile to 145. Payment statuses reconcile to 108 payment records (96+8+4). Scheduled and awaiting-release amounts are separate; don't add them to completed payments.
-
-## Test questions
-- How do 145 received invoices reconcile? 118 processed, 17 awaiting approval, six validation pending, four unclassified intake.
-- What is scheduled vs awaiting release? Scheduled has a future run date; awaiting release still needs authorization.
-- Casually: What's stuck with invoices and payments? 17 approval, six validation, four unclassified; eight payments worth ₹6,20,000 await release; four worth ₹3,10,000 are scheduled.

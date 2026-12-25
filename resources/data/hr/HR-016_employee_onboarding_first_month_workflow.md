@@ -8,8 +8,3 @@ Before joining, issue offer and collect employment documents through secure chan
 
 ## Pending items
 Track incomplete task, responsible function, due date, status, and follow up with manager/service team. This adds coordination detail; it does not replace HR-006 or handbook.
-
-## Test questions
-- What happens on Day 1? Welcome session, HR induction, IT setup coordination, introductions to team and mentor.
-- How are first-month objectives handled? Manager agrees role goals; HR/manager schedule check-ins.
-- Casually: New joiner's login isn't ready—what now? Manager raises IT service request; don't use another employee's account.

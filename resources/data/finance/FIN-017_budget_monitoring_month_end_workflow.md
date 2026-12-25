@@ -8,8 +8,3 @@ Track approved budgets and actuals; compare actuals with budget; utilization = a
 
 ## Controls
 Do not treat approved or scheduled invoices as paid. Distinguish processed, scheduled for future payment run, and awaiting release authorization. Keep financial details within authorized Finance systems.
-
-## Test questions
-- How is budget utilization calculated? Actual expenditure divided by approved budget, times 100.
-- What if a department exceeds budget? Review and document variance, investigate cause, coordinate corrective action/approval.
-- Casually: What do we wrap up at month end? Reconcile transactions, validate invoices, review outstanding items and ledger balances, prepare reports and obtain approvals.

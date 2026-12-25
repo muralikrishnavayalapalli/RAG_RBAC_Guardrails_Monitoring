@@ -11,8 +11,3 @@ Releases planned: 4 | Completed: 3 | Pending: 1.
 
 ## Details
 Fictional aggregate snapshot. Task status sums to 40; release statuses sum to four. Blockers and pending release are main delivery risks. Review dependencies, progress in-progress work, and reassess not-started tasks. Confirm readiness/approval using ENG-006/ENG-017.
-
-## Test questions
-- How many sprint tasks are incomplete? 12.
-- How many releases are completed and pending? Three completed, one pending.
-- Casually: Are we on track? 28/40 complete (70%); 12 incomplete and one release pending.

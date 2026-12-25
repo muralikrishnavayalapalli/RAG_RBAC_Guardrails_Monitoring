@@ -8,8 +8,3 @@ Confirm peer review and passing automated tests (ENG-006). Ticket must include s
 
 ## Incident workflow
 For sustained errors or critical customer impact, on-call follows documented rollback plan, informs incident lead, records observations, assesses severity, stabilizes service, validates recovery and documents follow-up. Do not bypass approval or modify production data outside approved procedure.
-
-## Test questions
-- What is required before production? Peer review, passing tests, scoped ticket with rollback/monitoring, staging smoke tests and required approval.
-- What if a release causes sustained errors? Follow rollback plan, inform incident lead, record observations and validate recovery.
-- Casually: Can we push if tests pass? No, staging smoke tests and required release approval are still needed.

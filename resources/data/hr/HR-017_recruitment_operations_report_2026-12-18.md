@@ -11,8 +11,3 @@ Backlog reconciles: 5 feedback + 3 offer approvals = 8.
 
 ## Details
 Fictional aggregate snapshot, no candidate personal data. Follow up five panel feedback items and route three offers for approval. Review at next weekly recruitment check-in.
-
-## Test questions
-- How many vacancies are open? 18.
-- How many outstanding recruitment actions? 8: five feedback and three offer approvals.
-- Casually: Are we waiting on much hiring feedback? Five feedback items; three offers also await approval.

@@ -11,8 +11,3 @@ Corrective actions completed: 15 | Pending: 7.
 
 ## Details
 Fictional aggregate snapshot. Incident status and severity each reconcile to 12. Corrective actions are tracked separately. Continue two investigations, validate one recovery, and track seven corrective actions.
-
-## Test questions
-- How many incidents were reported and resolved? 12 reported, 9 resolved.
-- How many are under investigation or awaiting validation? 3.
-- Casually: Any incident follow-ups left? Seven corrective actions pending; two investigations and one validation remain.
