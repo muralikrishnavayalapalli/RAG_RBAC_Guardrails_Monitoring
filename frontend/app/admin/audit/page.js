@@ -6,14 +6,14 @@ import { useRouter } from "next/navigation";
 function CountList({ title, values }) {
   const entries = Object.entries(values || {}).sort((a, b) => b[1] - a[1]);
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <section className="rounded-lg border border-border bg-surface p-4">
       <h2 className="font-semibold">{title}</h2>
       {entries.length ? (
         <ul className="mt-4 space-y-3">
           {entries.map(([name, count]) => (
             <li key={name} className="flex items-center justify-between gap-4 text-sm">
               <span className="break-all text-slate-600">{name}</span>
-              <span className="rounded-full bg-slate-100 px-3 py-1 font-semibold tabular-nums">{count}</span>
+              <span className="rounded-md bg-canvas px-2 py-1 font-semibold tabular-nums">{count}</span>
             </li>
           ))}
         </ul>
@@ -75,7 +75,7 @@ export default function AuditPage() {
 
   return (
     <main className="min-h-screen bg-canvas">
-      <header className="border-b border-slate-200 bg-white">
+      <header className="border-b border-border bg-surface">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4 md:px-8">
           <div>
             <p className="font-semibold">Knowledge Desk</p>
@@ -83,7 +83,7 @@ export default function AuditPage() {
           </div>
           <div className="flex items-center gap-3">
             {session && <span className="hidden text-sm text-muted sm:inline">{session.username}</span>}
-            <button onClick={() => router.push("/chat")} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium hover:bg-slate-50">Back to chat</button>
+            <button onClick={() => router.push("/chat")} className="rounded-md border border-border px-3 py-2 text-sm font-medium hover:bg-canvas">Back to chat</button>
             <button onClick={logout} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium hover:bg-slate-50">Sign out</button>
           </div>
         </div>
@@ -91,11 +91,11 @@ export default function AuditPage() {
 
       <section className="mx-auto max-w-5xl px-4 py-8 md:px-8">
         <div className="mb-6">
-          <h1 className="text-2xl font-semibold">Audit overview</h1>
+          <h1 className="text-lg font-semibold">Audit overview</h1>
           <p className="mt-2 text-sm text-muted">Aggregated security audit counts. This view does not expose raw prompts or individual log entries.</p>
         </div>
-        {loading && <p className="rounded-xl bg-white p-4 text-sm text-muted">Loading audit summary…</p>}
-        {error && <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</p>}
+        {loading && <p className="rounded-md border border-border bg-surface p-4 text-sm text-muted">Loading audit summary…</p>}
+        {error && <p role="alert" className="rounded-md border border-error/30 bg-error/5 p-4 text-sm text-error">{error}</p>}
         {summary && (
           <>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -107,7 +107,7 @@ export default function AuditPage() {
               ].map(([label, value]) => (
                 <article key={label} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                   <p className="text-sm text-muted">{label}</p>
-                  <p className="mt-2 break-words text-2xl font-semibold tabular-nums">{value ?? "—"}</p>
+                  <p className="mt-2 break-words text-xl font-semibold tabular-nums">{value ?? "—"}</p>
                 </article>
               ))}
             </div>

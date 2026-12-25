@@ -13,7 +13,7 @@ function parseSource(source) {
   return {
     department: match[1].trim(),
     fileName: match[2].trim(),
-    excerpt: match[3].trim().replace(/^["“]/, "").replace(/["”]$/, "").trim(),
+    excerpt: match[3].trim().replace(/^["“]/, "").replace(/["”]$/, "").replace(/[*_~`>#|]/g, "").trim(),
   };
 }
 
@@ -36,6 +36,7 @@ export default function ChatPage() {
   const abortRef = useRef(null);
   const submittingRef = useRef(false);
   const bottomRef = useRef(null);
+  const [expandedSources, setExpandedSources] = useState({});
   const [session, setSession] = useState(null);
   const [sessionLoading, setSessionLoading] = useState(true);
   const [question, setQuestion] = useState("");
@@ -182,10 +183,10 @@ export default function ChatPage() {
 
   return (
     <main className="min-h-screen bg-canvas">
-      <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 backdrop-blur">
+      <header className="sticky top-0 z-10 border-b border-border bg-surface">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4 md:px-8">
           <div className="flex items-center gap-3">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand font-bold text-white">K</span>
+            <span className="flex h-8 w-8 items-center justify-center rounded-md border border-border text-sm font-semibold text-accent">KD</span>
             <div>
               <p className="font-semibold">Knowledge Desk</p>
               <p className="text-xs text-muted">Company assistant</p>
@@ -193,15 +194,15 @@ export default function ChatPage() {
           </div>
           <div className="flex items-center gap-3">
             {session && <div className="hidden text-right sm:block"><p className="text-sm font-medium">{session.username}</p><p className="text-xs capitalize text-muted">{session.role} role</p></div>}
-            {session?.role === "admin" && <button onClick={() => router.push("/admin/audit")} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium hover:bg-slate-50">Audit</button>}
+            {session?.role === "admin" && <button onClick={() => router.push("/admin/audit")} className="rounded-lg border border-border px-3 py-2 text-sm font-medium hover:bg-canvas">Audit</button>}
             <button onClick={logout} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium hover:bg-slate-50">Sign out</button>
           </div>
         </div>
       </header>
 
-      <section className="mx-auto flex min-h-[calc(100vh-73px)] max-w-5xl flex-col px-4 py-6 md:px-8">
+      <section className="mx-auto flex min-h-[calc(100vh-65px)] w-full max-w-6xl flex-col px-4 py-5 md:px-8">
         <div className="mb-6">
-          <h1 className="text-2xl font-semibold">Ask your company knowledge</h1>
+          <h1 className="text-lg font-semibold">Company knowledge</h1>
           <p className="mt-2 text-sm text-muted">Answers are generated from the records your account is allowed to access.</p>
         </div>
 
@@ -209,16 +210,15 @@ export default function ChatPage() {
 
         <div className="flex-1 space-y-5 pb-6" aria-live="polite">
           {messages.length === 0 && (
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-xl text-brand">✦</div>
-              <h2 className="mt-4 font-semibold">What would you like to know?</h2>
-              <p className="mt-2 text-sm text-muted">Ask a question about policies, procedures, or internal documentation.</p>
+            <div className="rounded-lg border border-border bg-surface p-5">
+              <p className="text-sm font-medium">Try asking</p>
+              <div className="mt-3 flex flex-wrap gap-2 text-sm">{["What is the leave policy?", "Summarize the latest department report", "How does invoice approval work?"].map((example) => <button key={example} type="button" onClick={() => setQuestion(example)} className="rounded-md border border-border px-3 py-2 text-left text-muted hover:border-accent hover:text-accent">{example}</button>)}</div>
             </div>
           )}
 
           {messages.map((message) => (
             <article key={message.id} className="space-y-4">
-              <div className="ml-auto max-w-[90%] rounded-2xl rounded-br-md bg-brand px-5 py-3 text-white md:max-w-[75%]">
+              <div className="flex justify-end"><div className="w-fit max-w-[90%] rounded-xl rounded-br-sm bg-userBubble px-4 py-3 text-text md:max-w-[70%]">
                 <p className="whitespace-pre-wrap">{message.question}</p>
               </div>
               <div className="max-w-[95%] rounded-2xl rounded-bl-md border border-slate-200 bg-white p-5 shadow-sm md:max-w-[85%]">
@@ -228,7 +228,7 @@ export default function ChatPage() {
                     {streamState === "processing" ? "Searching records and preparing an answer…" : "Checking your question…"}
                   </div>
                 ) : (
-                  <div className="answer-markdown">
+                  <div className={message.status === "error" ? "answer-markdown rounded-md border border-error/30 bg-error/5 p-3 text-error" : message.noInformation ? "answer-markdown rounded-md bg-canvas p-3 text-muted" : "answer-markdown"}>
                     <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.answer}</ReactMarkdown>
                   </div>
                 )}
@@ -236,8 +236,8 @@ export default function ChatPage() {
                 {message.noInformation && <p className="mt-3 text-xs text-muted">No matching information was found in the available records.</p>}
                 {message.status === "stopped" && <p className="mt-2 text-xs text-muted">You stopped this response.</p>}
                 {message.sources?.length > 0 && (
-                  <details className="mt-5 border-t border-slate-100 pt-4">
-                    <summary className="cursor-pointer text-sm font-semibold text-brand">Sources ({message.sources.length})</summary>
+                  <details className="mt-4 border-t border-border pt-3">
+                    <summary className="cursor-pointer text-sm font-semibold text-accent">Retrieved sources ({message.sources.length})</summary>
                     <div className="mt-3 grid gap-3 sm:grid-cols-2">
                       {message.sources.map((source, index) => {
                         const parsed = parseSource(source);
@@ -249,35 +249,36 @@ export default function ChatPage() {
                             </div>
                             <p className="mt-3 break-words font-semibold text-slate-800">{parsed.fileName}</p>
                             <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-muted">Excerpt</p>
-                            <p className="mt-1 whitespace-pre-wrap break-words leading-6 text-slate-600">{parsed.excerpt}</p>
+                            <p className={`mt-1 break-words text-sm leading-6 text-muted ${expandedSources[index] ? "whitespace-pre-wrap" : "line-clamp-3"}`}>{parsed.excerpt}</p>
+                            {parsed.excerpt.length > 180 && <button type="button" onClick={() => setExpandedSources((current) => ({ ...current, [index]: !current[index] }))} className="mt-1 text-xs font-medium text-accent hover:text-accentHover">{expandedSources[index] ? "Show less" : "Show more"}</button>}
                           </article>
                         );
                       })}
                     </div>
                   </details>
                 )}
-              </div>
+              </div></div>
             </article>
           ))}
           <div ref={bottomRef} />
         </div>
 
-        <form onSubmit={submitQuestion} className="sticky bottom-0 rounded-2xl border border-slate-200 bg-white p-3 shadow-panel">
+        <form onSubmit={submitQuestion} className="mt-4 rounded-lg border border-border bg-surface p-2">
           <label htmlFor="question" className="sr-only">Ask a question</label>
           <div className="flex items-end gap-3">
-            <textarea id="question" rows={2} value={question} onChange={(event) => setQuestion(event.target.value)} onKeyDown={(event) => {
+            <textarea id="question" rows={1} value={question} onChange={(event) => { setQuestion(event.target.value); event.target.style.height = "auto"; event.target.style.height = `${Math.min(event.target.scrollHeight, 120)}px`; }} onKeyDown={(event) => {
               if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
               event.preventDefault();
               if (!question.trim() || active || submittingRef.current) return;
               event.currentTarget.form?.requestSubmit();
-            }} disabled={active} placeholder="Ask a question about company knowledge…" className="max-h-40 min-h-[52px] flex-1 resize-y rounded-xl border-0 px-3 py-2 outline-none focus:ring-2 focus:ring-blue-100 disabled:bg-slate-50" />
+            }} disabled={active} placeholder="Ask a question about company knowledge…" className="max-h-[120px] min-h-[40px] flex-1 resize-none overflow-y-auto rounded-md border-0 bg-transparent px-3 py-2 text-sm leading-5 outline-none disabled:bg-canvas" />
             {active ? (
               <button type="button" onClick={stopResponse} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold hover:bg-slate-50">Stop</button>
             ) : (
-              <button type="submit" disabled={!question.trim()} className="rounded-xl bg-brand px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">Send</button>
+              <button type="submit" disabled={!question.trim()} className="rounded-md bg-accent px-3 py-2 text-sm font-medium text-white hover:bg-accentHover disabled:cursor-not-allowed disabled:opacity-50">Send</button>
             )}
           </div>
-          <p className="mt-2 px-2 text-xs text-muted">The assistant answers each question independently; it does not retain prior chat turns as context.</p>
+          <p className="mt-2 px-2 text-xs text-muted">Enter to send · Shift+Enter for a new line</p>
         </form>
       </section>
     </main>
