@@ -217,11 +217,14 @@ export default function ChatPage() {
           )}
 
           {messages.map((message) => (
-            <article key={message.id} className="space-y-4">
-              <div className="flex justify-end"><div className="w-fit max-w-[90%] rounded-xl rounded-br-sm bg-userBubble px-4 py-3 text-text md:max-w-[70%]">
-                <p className="whitespace-pre-wrap">{message.question}</p>
+            <article key={message.id} className="space-y-3">
+              <div className="flex justify-end">
+                <div className="w-fit max-w-[90%] rounded-xl rounded-br-sm bg-userBubble px-4 py-3 text-text md:max-w-[70%]">
+                  <p className="whitespace-pre-wrap">{message.question}</p>
+                </div>
               </div>
-              <div className="max-w-[95%] rounded-2xl rounded-bl-md border border-slate-200 bg-white p-5 shadow-sm md:max-w-[85%]">
+              <div className="flex justify-start">
+                <div className="w-fit max-w-[90%] rounded-xl rounded-bl-sm border border-border bg-surface px-4 py-3 text-text md:max-w-[70%]">
                 {message.status === "pending" && !message.answer ? (
                   <div className="flex items-center gap-3 text-sm text-muted">
                     <span className="h-2 w-2 animate-pulse rounded-full bg-brand" />
@@ -232,7 +235,7 @@ export default function ChatPage() {
                     <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.answer}</ReactMarkdown>
                   </div>
                 )}
-                {message.status === "error" && <p className="mt-3 text-xs text-red-600">Request refused or failed</p>}
+                {message.status === "error" && <p className="mt-3 text-xs font-medium text-error">Request failed</p>}
                 {message.noInformation && <p className="mt-3 text-xs text-muted">No matching information was found in the available records.</p>}
                 {message.status === "stopped" && <p className="mt-2 text-xs text-muted">You stopped this response.</p>}
                 {message.sources?.length > 0 && (
@@ -242,12 +245,12 @@ export default function ChatPage() {
                       {message.sources.map((source, index) => {
                         const parsed = parseSource(source);
                         return (
-                          <article key={index} className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
+                          <article key={index} className="rounded-md border border-border bg-canvas p-3 text-sm">
                             <div className="flex items-start justify-between gap-3">
-                              <span className="rounded-full bg-blue-100 px-2.5 py-1 text-xs font-semibold uppercase tracking-wide text-blue-800">{parsed.department}</span>
+                              <span className="rounded border border-border bg-surface px-2 py-1 text-xs font-medium text-muted">{parsed.department}</span>
                               <span className="text-xs font-medium text-muted">Source {index + 1}</span>
                             </div>
-                            <p className="mt-3 break-words font-semibold text-slate-800">{parsed.fileName}</p>
+                            <p className="mt-3 break-words font-semibold text-text">{parsed.fileName}</p>
                             <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-muted">Excerpt</p>
                             <p className={`mt-1 break-words text-sm leading-6 text-muted ${expandedSources[index] ? "whitespace-pre-wrap" : "line-clamp-3"}`}>{parsed.excerpt}</p>
                             {parsed.excerpt.length > 180 && <button type="button" onClick={() => setExpandedSources((current) => ({ ...current, [index]: !current[index] }))} className="mt-1 text-xs font-medium text-accent hover:text-accentHover">{expandedSources[index] ? "Show less" : "Show more"}</button>}
@@ -257,7 +260,8 @@ export default function ChatPage() {
                     </div>
                   </details>
                 )}
-              </div></div>
+                </div>
+              </div>
             </article>
           ))}
           <div ref={bottomRef} />
