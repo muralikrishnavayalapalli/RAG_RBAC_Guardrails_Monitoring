@@ -216,7 +216,7 @@ export default function ChatPage() {
   const navButton = "w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-soft";
 
   const composer = (
-    <form onSubmit={submitQuestion} className="rounded-xl border border-border bg-surface p-2 focus-within:border-accent">
+    <form onSubmit={submitQuestion} className="rounded-xl border border-border bg-surface p-2 focus-within:border-muted">
       <label htmlFor="question" className="sr-only">Ask a question</label>
       <div className="flex items-end gap-2">
         <textarea ref={inputRef} id="question" rows={1} value={question} disabled={active}
