@@ -67,7 +67,6 @@ def load_documents(data_path: str):
         full_text = doc.page_content or ""
         headings = [line.strip().lstrip("#").strip() for line in full_text.splitlines() if line.strip().startswith("#")]
         title = headings[0] if headings else source_path.stem.replace("_", " ").title()
-        section_heading = headings[1] if len(headings) > 1 else title
         document_date = None
         for line in full_text.splitlines():
             if line.strip().lower().startswith(("document date:", "report date:", "date:")):
@@ -97,6 +96,16 @@ def split_documents(all_docs: list):
     )
     chunks = splitter.split_documents(all_docs)
     chunk_indexes = {}
+    for chunk in chunks:
+        full_text = next((doc.page_content for doc in all_docs if doc.metadata.get("document_id") == chunk.metadata.get("document_id") and doc.metadata.get("record_index") == chunk.metadata.get("record_index")), "")
+        headings = [line.strip().lstrip("#").strip() for line in full_text.splitlines() if line.strip().startswith("#")]
+        heading = chunk.metadata.get("title")
+        chunk_start = full_text.find(chunk.page_content[:80]) if chunk.page_content else 0
+        prefix = full_text[:chunk_start] if chunk_start >= 0 else ""
+        for line in prefix.splitlines():
+            if line.strip().startswith("#"):
+                heading = line.strip().lstrip("#").strip()
+        chunk.metadata["section_heading"] = heading or chunk.metadata.get("title")
     for chunk in chunks:
         chunk_hash = _sha256_bytes(chunk.page_content.encode("utf-8"))
         document_version_id = chunk.metadata.get("document_version_id", "unknown")
