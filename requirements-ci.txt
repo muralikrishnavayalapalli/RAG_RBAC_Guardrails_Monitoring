@@ -1,0 +1,22 @@
+# Focused dependencies for the offline CI test suite.
+# CPU-only torch and torchvision are installed separately from the PyTorch CPU index
+# in .github/workflows/ci.yml, before this file, to avoid CUDA wheel resolution.
+
+pytest>=8.0
+fastapi>=0.115
+pydantic>=2.9
+sqlalchemy>=2.0.31
+pyjwt>=2.8
+bcrypt>=4.2
+python-dotenv>=1.0
+
+langchain-core>=0.3
+langchain-chroma>=0.1
+langchain-groq>=0.2
+langchain-text-splitters>=0.3
+chromadb>=0.5
+rank_bm25>=0.2.2
+sentence-transformers>=3.0
+
+# Keep the compatibility constraint used by the main requirements.
+langchain-community>=0.4.1,<0.4.2

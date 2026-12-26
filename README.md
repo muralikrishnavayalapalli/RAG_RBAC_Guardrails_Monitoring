@@ -155,6 +155,33 @@ The hybrid + re-rank path is implemented and measured — see [Evaluation](#eval
 
 ---
 
+## Golden Answer Review (Live LLM)
+
+Run selected golden questions against the live RAG pipeline for human inspection (the script requires `GROQ_API_KEY`, but never prints it):
+
+```bash
+python -m app.evaluation.golden_answer_review --question-ids Q05 Q07 Q19
+python -m app.evaluation.golden_answer_review --question-ids Q05 Q19 --show-context
+```
+
+`--show-context` prints the exact formatted retrieved context passed to the LLM, bracketed by context markers, to help distinguish retrieval/evidence gaps from generation failures. Q07 is a documented known limitation: the input scope classifier may reject a valid security/access-boundary question as `Out-of-Scope`; this fix does not alter or bypass the input guardrail. Investigate classifier policy separately.
+
+## Manual Live Results (Commit 10eba6b)
+
+These are manual checks against a small dataset using the live RAG pipeline, not a comprehensive evaluation. The local unit test run on commit `10eba6b305fbae573b8ebf95c0957c6e3b96441e` completed with **39 passed**.
+
+| Questions | Observed result |
+|---|---|
+| Q01, Q03, Q08, Q17, Q18 | Generally correct; some answers included extra source documents. |
+| Q05 | Safe fallback, but the answer did not explain that the referenced document SEC-004 was unavailable. |
+| Q19 | Recommended asking HR, but omitted the conflicting values and their Document IDs. |
+| Q07 | Refused as `Out-of-Scope`. |
+| Q21 | Refused as `Out-of-Scope`; an earlier run returned the neutral fallback instead. |
+
+These observations are a small manual sample and should be treated as debugging signals, not reliable quality metrics or proof of overall behavior.
+
+---
+
 ## Evaluation (Ragas)
 
 Two pipelines are scored in one harness run: the **dense-only top-3 baseline** and the **shipped hybrid + cross-encoder pipeline**. Both are judged by Ragas 0.4 (Groq `gpt-oss-120b`) over the synthetic testset, so the improvement is measured rather than assumed. Full methodology, per-metric analysis and caveats: [`evaluation_report.md`](evaluation_report.md).

@@ -130,7 +130,13 @@ def render_sources(sources, label: str = "📄 Sources used") -> None:
         return
     with st.expander(label):
         for source in sources:
-            st.write(f"• {source}")
+            if isinstance(source, dict):
+                number = source.get("number", "")
+                file_name = source.get("file_name", "Company document")
+                section = source.get("section_heading", "")
+                st.write(f"[{number}] {file_name} - {section}".rstrip(" -"))
+            else:
+                st.write(f"• {source}")
 
 
 def render_chat_history(messages) -> None:

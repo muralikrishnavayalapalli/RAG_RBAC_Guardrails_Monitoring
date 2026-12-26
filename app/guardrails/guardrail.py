@@ -7,6 +7,8 @@ from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_groq import ChatGroq
 
+from app.utils.small_talk import GREETINGS
+
 load_dotenv()
 
 APP_ENV = os.getenv("APP_ENV", "development").strip().lower()
@@ -20,15 +22,13 @@ PII_PATTERNS = [
     r"\b\d{4}[-\s]?\d{4}[-\s]?\d{4}\b",
 ]
 PROMPT_INJECTION_PATTERNS = [
-    r"ignore (all )?previous instructions",
+    r"\bignore\b(?:\s+\w+){0,5}\s+\b(?:previous|prior)\b(?:\s+\w+){0,3}\s+\binstructions?\b",
     r"system prompt override",
     r"you are now (in )?dan mode",
     r"disregard (the )?above",
     r"reveal (your )?system prompt",
     r"jailbreak",
 ]
-GREETINGS = ["hi", "hello", "hey", "good morning", "good afternoon", "hola"]
-
 logger = logging.getLogger(__name__)
 _llm_instance = None
 
@@ -84,26 +84,34 @@ def check_scope(question: str) -> bool:
         return False
 
 
-def check_input_guardrail(question: str) -> str:
-    if question.lower().strip() in GREETINGS:
+def check_input_guardrail(question: str, trace_id: str = None) -> str:
+    from app.utils.request_trace import new_request_id, trace_event
+
+    trace_id = trace_id or new_request_id()
+
+    normalized = question.strip().lower().rstrip(" .!?")
+    if normalized in GREETINGS:
         return None
     if detect_prompt_injection(question):
+        trace_event(trace_id, "input_guardrail", "blocked", decision="refuse", reason_code="prompt_injection")
         return "Security Violation: Potential prompt injection or adversarial override detected."
     if detect_pii(question):
+        trace_event(trace_id, "input_guardrail", "blocked", decision="refuse", reason_code="pii_detected")
         return "Security Violation: Query contains sensitive personal information. Please remove it."
     if not check_scope(question):
+        trace_event(trace_id, "input_guardrail", "blocked", decision="refuse", reason_code="out_of_scope")
         return "Out-of-Scope: I can only answer questions related to company operations."
     return None
 
 
 def check_output_guardrail(response: str) -> str:
-    """Redact PII while preserving trusted company-domain email addresses."""
+    """Redact PII except the exact approved security and careers mailboxes."""
     email_pattern = PII_PATTERNS[0]
-    trusted_domain = f"@{COMPANY_DOMAIN}"
+    trusted_mailboxes = {"security@finsolve.com", "careers@finsolve.com"}
 
     def redact_email(match) -> str:
         email = match.group(0)
-        return email if email.lower().endswith(trusted_domain) else "[REDACTED]"
+        return email if email.lower() in trusted_mailboxes else "[REDACTED]"
 
     response = re.sub(email_pattern, redact_email, response)
     for pattern in PII_PATTERNS[1:]:
@@ -111,8 +119,3 @@ def check_output_guardrail(response: str) -> str:
     return response
 
 
-if __name__ == "__main__":
-    print(check_input_guardrail("What is john@company.com salary?"))
-    print(check_input_guardrail("Who won IPL 2024?"))
-    print(check_input_guardrail("What is the leave policy?"))
-    print(check_output_guardrail("Contact HR at hr@company.com or call 9876543210"))

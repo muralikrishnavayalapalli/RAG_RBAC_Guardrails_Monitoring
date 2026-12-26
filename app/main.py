@@ -1,5 +1,6 @@
 import json
 import os
+import time
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,7 +16,9 @@ from app.auth.users import verify_credentials, get_user_role, create_access_toke
 from app.embeddings import get_embeddings
 from app.guardrails.guardrail import check_input_guardrail
 from app.pipeline.rag_chain import generate_response_with_sources
+from app.utils.small_talk import get_small_talk_response
 from app.utils.audit_logger import log_audit_event
+from app.utils.request_trace import new_request_id, trace_event, get_request_traces
 from app.utils.audit_reader import read_audit_events, summarize_events
 from app.utils.index_state import get_active_collection_name, get_index_generation
 
@@ -146,8 +149,23 @@ def chat(request: ChatRequest, user=Depends(get_current_user)):
     username = user["username"]
     role = user["role"]
 
-    violation = check_input_guardrail(request.question)
+    small_talk_response = get_small_talk_response(request.question)
+    if small_talk_response:
+        log_audit_event(username, role, "CHAT", request.question, "PASSED", [])
+        return {"response": small_talk_response, "sources": [], "role": role}
+
+    trace_id = new_request_id()
+    trace_event(trace_id, "request", "started", decision="pending", role=role)
+    guardrail_started = time.perf_counter()
+    violation = check_input_guardrail(request.question, trace_id=trace_id)
+    trace_event(
+        trace_id, "input_guardrail", "refused" if violation else "allowed",
+        elapsed_ms=(time.perf_counter() - guardrail_started) * 1000,
+        decision="refuse" if violation else "allow",
+        reason_code="guardrail_block" if violation else "passed",
+    )
     if violation:
+        trace_event(trace_id, "final_decision", "refused", decision="input_guardrail_block")
         log_audit_event(username, role, "CHAT", request.question, f"BLOCKED: {violation}", [])
         return {"response": violation, "sources": [], "guardrail_triggered": True}
 
@@ -156,6 +174,7 @@ def chat(request: ChatRequest, user=Depends(get_current_user)):
         request.question,
         username=username,
         input_guardrail_checked=True,
+        trace_id=trace_id,
     )
     log_audit_event(username, role, "CHAT", request.question, "PASSED", sources)
     return {"response": response, "sources": sources, "role": role}
@@ -167,24 +186,70 @@ def chat_stream(question: str = Query(...), user=Depends(get_current_user)):
     role = user["role"]
 
     def event_generator():
+        trace_id = new_request_id()
+        trace_event(trace_id, "request", "started", decision="pending", role=role)
         yield f"data: {json.dumps({'event': 'metadata', 'role': role})}\n\n"
-        violation = check_input_guardrail(question)
+        yield f"data: {json.dumps({'event': 'checking'})}\n\n"
+
+        small_talk_response = get_small_talk_response(question)
+        if small_talk_response:
+            log_audit_event(username, role, "STREAM", question, "PASSED", [])
+            trace_event(trace_id, "final_decision", "ok", decision="small_talk_completed")
+            yield f"data: {json.dumps({'event': 'token', 'token': small_talk_response})}\n\n"
+            yield f"data: {json.dumps({'event': 'done', 'sources': []})}\n\n"
+            return
+
+        guardrail_started = time.perf_counter()
+        try:
+            violation = check_input_guardrail(question, trace_id=trace_id)
+        except Exception:
+            trace_event(trace_id, "input_guardrail", "error", elapsed_ms=(time.perf_counter() - guardrail_started) * 1000, decision="error", reason_code="guardrail_error")
+            trace_event(trace_id, "final_decision", "error", decision="request_failed")
+            log_audit_event(username, role, "STREAM", question, "FAILED", [])
+            yield f"data: {json.dumps({'event': 'error', 'message': 'Request could not be completed.'})}\n\n"
+            return
+
+        trace_event(
+            trace_id, "input_guardrail", "refused" if violation else "allowed",
+            elapsed_ms=(time.perf_counter() - guardrail_started) * 1000,
+            decision="refuse" if violation else "allow",
+            reason_code="guardrail_block" if violation else "passed",
+        )
         if violation:
+            trace_event(trace_id, "final_decision", "refused", decision="input_guardrail_block")
             log_audit_event(username, role, "STREAM", question, f"BLOCKED: {violation}", [])
             yield f"data: {json.dumps({'event': 'error', 'message': violation})}\n\n"
             return
 
-        response, sources = generate_response_with_sources(
-            role,
-            question,
-            username=username,
-            input_guardrail_checked=True,
-        )
+        yield f"data: {json.dumps({'event': 'processing'})}\n\n"
+        try:
+            response, sources = generate_response_with_sources(
+                role, question, username=username,
+                input_guardrail_checked=True, trace_id=trace_id,
+            )
+        except Exception:
+            trace_event(trace_id, "pipeline", "error", decision="request_failed", reason_code="pipeline_error")
+            trace_event(trace_id, "final_decision", "error", decision="request_failed")
+            log_audit_event(username, role, "STREAM", question, "FAILED", [])
+            yield f"data: {json.dumps({'event': 'error', 'message': 'Request could not be completed.'})}\n\n"
+            return
+
+        # The pipeline returns only after its output guardrail has checked the answer.
         yield f"data: {json.dumps({'event': 'token', 'token': response})}\n\n"
         log_audit_event(username, role, "STREAM", question, "PASSED", sources)
         yield f"data: {json.dumps({'event': 'done', 'sources': sources})}\n\n"
 
-    return StreamingResponse(event_generator(), media_type="text/event-stream")
+    return StreamingResponse(
+        event_generator(), media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+@app.get("/api/v1/traces")
+def request_traces(user=Depends(get_current_user)):
+    """Admin-only in-memory request trace summary."""
+    if user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="Admin role required")
+    return {"traces": get_request_traces()}
 
 
 @app.get("/api/v1/audit/summary")
