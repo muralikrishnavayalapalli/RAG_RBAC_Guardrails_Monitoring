@@ -23,7 +23,7 @@ class VerifiableCitationTests(unittest.TestCase):
         from app.ingestion.ingest import split_documents
         full = Document(page_content="# Multi Section Guide\nDocument Date: 2026-12-26\n\n## First Section\n" + ("First section text. " * 60) + "\n\n## Second Section\n" + ("Second section content unique. " * 60), metadata={"document_id": "fixture-doc", "record_index": 0, "title": "Multi Section Guide", "document_date": "2026-12-26"})
         chunks = split_documents([full])
-        second = next(chunk for chunk in chunks if "Second Section" in chunk.page_content)
+        second = next(chunk for chunk in chunks if "Second section content unique" in chunk.page_content and "First section text" not in chunk.page_content)
         self.assertEqual(second.metadata["section_heading"], "Second Section")
         self.assertEqual(second.metadata["title"], "Multi Section Guide")
         self.assertEqual(second.metadata["document_date"], "2026-12-26")

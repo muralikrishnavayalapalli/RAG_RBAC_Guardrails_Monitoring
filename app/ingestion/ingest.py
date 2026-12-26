@@ -73,7 +73,6 @@ def load_documents(data_path: str):
                 document_date = line.split(":", 1)[1].strip()
                 break
         doc.metadata["title"] = title
-        doc.metadata["section_heading"] = section_heading
         doc.metadata["document_date"] = document_date
         doc.metadata["role"] = role
         doc.metadata["source"] = relative_source
