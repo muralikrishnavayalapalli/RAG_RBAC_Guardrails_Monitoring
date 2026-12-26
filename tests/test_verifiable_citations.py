@@ -11,11 +11,11 @@ class VerifiableCitationTests(unittest.TestCase):
         self.docs = [
             Document(
                 page_content="# Leave Policy\nDocument ID: HR-001\nDocument Date: 2026-12-20\n## Eligibility\nEmployees may request leave by submitting a form. contact personal@example.org",
-                metadata={"role": "hr", "source": "/docs/HR-001_leave_policy.md"},
+                metadata={"role": "hr", "source": "/docs/HR-001_leave_policy.md", "title": "Leave Policy", "section_heading": "Eligibility", "document_date": "2026-12-20"},
             ),
             Document(
                 page_content="# Expense Policy\nDocument ID: FIN-002\n## Approval\nClaims require manager approval.",
-                metadata={"role": "finance", "source": "/docs/FIN-002_expense_policy.md"},
+                metadata={"role": "finance", "source": "/docs/FIN-002_expense_policy.md", "title": "Expense Policy", "section_heading": "Approval"},
             ),
         ]
 

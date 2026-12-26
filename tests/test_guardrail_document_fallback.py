@@ -43,7 +43,7 @@ class DocumentFilenameFallbackTests(unittest.TestCase):
             metadata={"source": "policies/leave_policy.md", "document_id": "a" * 64, "chunk_id": "b" * 64},
         )
         self.assertEqual(_document_id(doc), "leave_policy.md")
-        self.assertIn("[Source Document ID: leave_policy.md]", format_docs([doc]))
+        self.assertIn("[1] Source Document ID: leave_policy.md", format_docs([doc]))
         self.assertEqual(_safe_document_ids([doc]), ["leave_policy.md"])
 
     def test_written_document_id_still_takes_precedence(self):

@@ -9,7 +9,7 @@ def test_format_docs_includes_document_id_from_content():
         metadata={"role": "engineering"},
     )
     formatted = format_docs([doc])
-    assert "[Source Document ID: OPS-003]" in formatted
+    assert "[1] Source Document ID: OPS-003" in formatted
     assert "Escalate incidents to Security on-call." in formatted
 
 
@@ -18,7 +18,7 @@ def test_format_docs_prefers_document_id_in_body_over_hash_metadata():
         page_content="Document ID: SAFE-001\nPolicy content chunk.",
         metadata={"document_id": "a1b2c3d4e5f67890"},
     )
-    assert "[Source Document ID: SAFE-001]" in format_docs([doc])
+    assert "[1] Source Document ID: SAFE-001" in format_docs([doc])
 
 
 def test_format_docs_uses_source_filename_when_body_has_no_document_id():
@@ -27,8 +27,8 @@ def test_format_docs_uses_source_filename_when_body_has_no_document_id():
         metadata={"document_id": "POL-001", "source": "employee_handbook.md"},
     )
     formatted = format_docs([doc])
-    assert "[Source Document ID: employee_handbook.md]" in formatted
-    assert "[Source Document ID: POL-001]" not in formatted
+    assert "[1] Source Document ID: employee_handbook.md" in formatted
+    assert "[1] Source Document ID: POL-001" not in formatted
 
 
 def test_prompt_uses_general_missing_reference_and_conflict_rules():

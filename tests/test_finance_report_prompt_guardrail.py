@@ -18,7 +18,7 @@ class FinanceReportPromptAndGuardrailTests(unittest.TestCase):
     def test_prompt_requires_dates_breakdowns_and_plain_source_attribution(self):
         self.assertIn("include the source report/document date", RAG_PROMPT)
         self.assertIn("include the available category/status breakdown", RAG_PROMPT)
-        self.assertIn("Do not emit citation-marker syntax such as 【】", RAG_PROMPT)
+        self.assertIn("Cite factual claims using numbered source markers [1], [2]", RAG_PROMPT)
         self.assertIn("According to FIN-019, dated 2026-12-21", RAG_PROMPT)
 
     def test_official_careers_email_is_allowed_exactly(self):

@@ -226,7 +226,7 @@ def _source_metadata(doc: object, number: int) -> dict:
          if line.strip().lower().startswith("title:")),
         headings[0] if headings else os.path.basename(str(metadata.get("source", "company doc"))),
     )
-    section = headings[-1] if headings else "Unsectioned passage"
+    section = metadata.get("section_heading") or (headings[-1] if headings else "Unsectioned passage")
     date_match = re.search(r"(?im)^\s*(?:document date|report date|date)\s*:\s*(.+?)\s*$", doc.page_content or "")
     return {
         "number": number,
@@ -234,7 +234,7 @@ def _source_metadata(doc: object, number: int) -> dict:
         "title": title,
         "department": str(metadata.get("role", "general")).upper(),
         "section_heading": section,
-        "document_date": date_match.group(1) if date_match else metadata.get("date"),
+        "document_date": metadata.get("document_date") or (date_match.group(1) if date_match else metadata.get("date")),
         "passage": passage,
     }
 

@@ -64,6 +64,18 @@ def load_documents(data_path: str):
             f"{document_id}:{content_hash}".encode("utf-8")
         ).hexdigest()
 
+        full_text = doc.page_content or ""
+        headings = [line.strip().lstrip("#").strip() for line in full_text.splitlines() if line.strip().startswith("#")]
+        title = headings[0] if headings else source_path.stem.replace("_", " ").title()
+        section_heading = headings[1] if len(headings) > 1 else title
+        document_date = None
+        for line in full_text.splitlines():
+            if line.strip().lower().startswith(("document date:", "report date:", "date:")):
+                document_date = line.split(":", 1)[1].strip()
+                break
+        doc.metadata["title"] = title
+        doc.metadata["section_heading"] = section_heading
+        doc.metadata["document_date"] = document_date
         doc.metadata["role"] = role
         doc.metadata["source"] = relative_source
         doc.metadata["document_id"] = document_id
