@@ -17,6 +17,15 @@ function parseSource(source) {
   };
 }
 
+const SUGGESTIONS = {
+  hr: ["How many vacancies are open?", "What is still pending from onboarding?", "How much hiring feedback is pending?"],
+  finance: ["How much budget is remaining?", "What is stuck with invoices?", "How do expense claims get approved?"],
+  engineering: ["How many sprint tasks are incomplete?", "How many incidents are still open?", "What is the release process?"],
+  marketing: ["Can a campaign launch without approval?", "What goes in a campaign brief?", "How do I request a campaign review?"],
+  general: ["What is the leave policy?", "How do I register a visitor?", "What are the office timings?"],
+};
+SUGGESTIONS.admin = [SUGGESTIONS.hr[0], SUGGESTIONS.finance[0], SUGGESTIONS.engineering[0]];
+
 function parseSseFrame(frame) {
   const data = frame
     .split("\n")
@@ -45,6 +54,8 @@ export default function ChatPage() {
   const [active, setActive] = useState(false);
   const [streamState, setStreamState] = useState("");
   const [pageError, setPageError] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [copiedId, setCopiedId] = useState(null);
 
   useEffect(() => {
     let mounted = true;
@@ -80,14 +91,14 @@ export default function ChatPage() {
     router.refresh();
   }, [router]);
 
-  async function submitQuestion(event) {
-    event.preventDefault();
-    const text = question.trim();
+  async function submitQuestion(event, suggestion) {
+    event?.preventDefault();
+    const text = (suggestion || question).trim();
     if (!text || active || submittingRef.current) return;
 
     submittingRef.current = true;
     setQuestion("");
-    if (inputRef.current) inputRef.current.style.height = "40px";
+    if (inputRef.current) inputRef.current.style.height = "auto";
     setPageError("");
     setActive(true);
     setStreamState("checking");
@@ -179,113 +190,151 @@ export default function ChatPage() {
     abortRef.current?.abort();
   }
 
+  function newChat() {
+    abortRef.current?.abort();
+    setMessages([]);
+    setQuestion("");
+    setPageError("");
+    setMenuOpen(false);
+    if (inputRef.current) inputRef.current.style.height = "auto";
+  }
+
+  async function copyAnswer(message) {
+    try {
+      await navigator.clipboard.writeText(message.answer);
+      setCopiedId(message.id);
+    } catch {
+      setPageError("Could not copy. Select the text and copy it manually.");
+    }
+  }
+
   if (sessionLoading) {
     return <main className="flex min-h-screen items-center justify-center text-sm text-muted">Checking your session…</main>;
   }
 
+  const empty = messages.length === 0;
+  const navButton = "w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-soft";
+
+  const composer = (
+    <form onSubmit={submitQuestion} className="rounded-xl border border-border bg-surface p-2 focus-within:border-accent">
+      <label htmlFor="question" className="sr-only">Ask a question</label>
+      <div className="flex items-end gap-2">
+        <textarea ref={inputRef} id="question" rows={1} value={question} disabled={active}
+          onChange={(event) => { setQuestion(event.target.value); event.target.style.height = "auto"; event.target.style.height = `${Math.min(event.target.scrollHeight, 120)}px`; }}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            if (!question.trim() || active || submittingRef.current) return;
+            event.currentTarget.form?.requestSubmit();
+          }}
+          placeholder="Ask about company knowledge" className="max-h-[120px] flex-1 resize-none bg-transparent px-3 py-2 text-sm leading-5 outline-none" />
+        {active ? (
+          <button key="stop" type="button" onClick={stopResponse} aria-label="Stop" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-white hover:bg-accentHover">
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect width="12" height="12" rx="2" fill="currentColor" /></svg>
+          </button>
+        ) : (
+          <button key="send" type="submit" disabled={!question.trim()} aria-label="Send" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-white hover:bg-accentHover disabled:opacity-40">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
+          </button>
+        )}
+      </div>
+    </form>
+  );
+
   return (
-    <main className="min-h-screen bg-canvas">
-      <header className="sticky top-0 z-10 border-b border-border bg-surface">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 md:px-8">
-          <div className="flex items-center gap-3">
-            <span className="flex h-8 w-8 items-center justify-center rounded-md border border-border text-sm font-semibold text-accent">KD</span>
-            <div>
-              <p className="font-semibold">Knowledge Desk</p>
-              <p className="text-xs text-muted">Company assistant</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-3">
-            {session && <div className="hidden text-right sm:block"><p className="text-sm font-medium">{session.username}</p><p className="text-xs capitalize text-muted">{session.role} role</p></div>}
-            {session?.role === "admin" && <button onClick={() => router.push("/admin/audit")} className="rounded-lg border border-border px-3 py-2 text-sm font-medium hover:bg-canvas">Audit</button>}
-            <button onClick={logout} className="rounded-md border border-border px-3 py-2 text-sm font-medium text-accent hover:bg-canvas">Sign out</button>
-          </div>
-        </div>
+    <main className="min-h-screen bg-surface md:pl-60">
+      <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-border bg-surface px-4 py-3 md:hidden">
+        <button type="button" onClick={() => setMenuOpen(true)} aria-expanded={menuOpen} className="rounded-lg border border-border px-3 py-1 text-sm">Menu</button>
+        <p className="font-semibold">Knowledge Desk</p>
       </header>
+      {menuOpen && <button type="button" aria-label="Close menu" onClick={() => setMenuOpen(false)} className="fixed inset-0 z-20 bg-black/20 md:hidden" />}
 
-      <section className="mx-auto flex min-h-[calc(100vh-65px)] w-full max-w-6xl flex-col px-4 py-5 md:px-8">
-        <div className="mb-6">
-          <h1 className="text-lg font-semibold">Company knowledge</h1>
-          <p className="mt-2 text-sm text-muted">Answers are generated from the records your account is allowed to access.</p>
+      <aside className={`fixed inset-y-0 left-0 z-30 w-60 flex-col border-r border-border bg-sidebar p-3 md:flex ${menuOpen ? "flex" : "hidden"}`}>
+        <p className="px-3 py-2 font-semibold">Knowledge Desk</p>
+        <button type="button" onClick={newChat} className="mt-2 rounded-lg border border-border bg-surface px-3 py-2 text-left text-sm font-medium hover:bg-soft">New chat</button>
+        {session?.role === "admin" && (
+          <nav className="mt-4 space-y-1">
+            <button type="button" onClick={() => router.push("/admin/audit")} className={navButton}>Audit</button>
+            <button type="button" onClick={() => router.push("/admin/traces")} className={navButton}>Request traces</button>
+          </nav>
+        )}
+        <div className="mt-auto border-t border-border pt-3">
+          <p className="px-3 text-sm font-medium">{session?.username}</p>
+          <p className="px-3 pb-2 text-xs capitalize text-muted">{session?.role} role</p>
+          <button type="button" onClick={logout} className={navButton}>Sign out</button>
         </div>
+      </aside>
 
-        {pageError && <p role="alert" className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{pageError}</p>}
+      <section className={`mx-auto flex min-h-[calc(100vh-57px)] w-full max-w-[760px] flex-col px-4 md:min-h-screen ${empty ? "justify-center py-8" : "pt-8"}`}>
+        {pageError && <p role="alert" className="mb-4 rounded-lg border border-error p-3 text-sm text-error">{pageError}</p>}
 
-        <div className="flex-1 space-y-5 pb-6" aria-live="polite">
-          {messages.length === 0 && (
-            <div className="rounded-lg border border-border bg-surface p-5">
-              <p className="text-sm font-medium">Try asking</p>
-              <div className="mt-3 flex flex-wrap gap-2 text-sm">{["What is the leave policy?", "Summarize the latest department report", "How does invoice approval work?"].map((example) => <button key={example} type="button" onClick={() => setQuestion(example)} className="rounded-md border border-border px-3 py-2 text-left text-muted hover:border-accent hover:text-accent">{example}</button>)}</div>
-            </div>
-          )}
-
-          {messages.map((message) => (
-            <article key={message.id} className="space-y-3">
-              <div className="flex justify-end">
-                <div className="w-fit max-w-[90%] rounded-xl rounded-br-sm bg-userBubble px-4 py-3 text-text md:max-w-[70%]">
-                  <p className="whitespace-pre-wrap">{message.question}</p>
-                </div>
-              </div>
-              <div className="flex justify-start">
-                <div className="w-fit max-w-[90%] rounded-xl rounded-bl-sm border border-border bg-surface px-4 py-3 text-text md:max-w-[70%]">
-                {message.status === "pending" && !message.answer ? (
-                  <div className="flex items-center gap-3 text-sm text-muted">
-                    <span className="h-2 w-2 animate-pulse rounded-full bg-brand" />
-                    {streamState === "processing" ? "Searching records and preparing an answer…" : "Checking your question…"}
-                  </div>
-                ) : (
-                  <div className={message.status === "error" && !/^(Out-of-Scope:|Security Violation:)/i.test(message.answer.trim()) ? "answer-markdown rounded-md border border-error/30 bg-error/5 p-3 text-error" : /^(Out-of-Scope:|Security Violation:)/i.test(message.answer.trim()) ? "answer-markdown rounded-md bg-canvas p-3 text-muted" : message.noInformation ? "answer-markdown rounded-md bg-canvas p-3 text-muted" : "answer-markdown"}>
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.answer}</ReactMarkdown>
-                  </div>
-                )}
-                {message.status === "error" && !/^(Out-of-Scope:|Security Violation:)/i.test(message.answer.trim()) && <p className="mt-3 text-xs font-medium text-error">Request failed</p>}
-                {message.noInformation && <p className="mt-3 text-xs text-muted">No matching information was found in the available records.</p>}
-                {message.status === "stopped" && <p className="mt-2 text-xs text-muted">You stopped this response.</p>}
-                {message.sources?.length > 0 && (
-                  <details className="mt-4 border-t border-border pt-3">
-                    <summary className="cursor-pointer text-sm font-semibold text-accent">Retrieved sources ({message.sources.length})</summary>
-                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                      {message.sources.map((source, index) => {
-                        const parsed = parseSource(source);
-                        return (
-                          <article key={index} className="rounded-md border border-border bg-canvas p-3 text-sm">
-                            <div className="flex items-start justify-between gap-3">
-                              <span className="rounded border border-border bg-surface px-2 py-1 text-xs font-medium text-muted">{parsed.department}</span>
-                              <span className="text-xs font-medium text-muted">Source {index + 1}</span>
-                            </div>
-                            <p className="mt-3 break-words font-semibold text-text">{parsed.fileName}</p>
-                            <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-muted">Excerpt</p>
-                            <p className={`mt-1 break-words text-sm leading-6 text-muted ${expandedSources[`${message.id}:${index}`] ? "whitespace-pre-wrap" : "line-clamp-3"}`}>{parsed.excerpt}</p>
-                            {parsed.excerpt.length > 180 && <button type="button" onClick={() => setExpandedSources((current) => ({ ...current, [`${message.id}:${index}`]: !current[`${message.id}:${index}`] }))} className="mt-1 text-xs font-medium text-accent hover:text-accentHover">{expandedSources[`${message.id}:${index}`] ? "Show less" : "Show more"}</button>}
-                          </article>
-                        );
-                      })}
-                    </div>
-                  </details>
-                )}
-                </div>
-              </div>
-            </article>
-          ))}
-          <div ref={bottomRef} />
-        </div>
-
-        <form onSubmit={submitQuestion} className="mt-4 rounded-lg border border-border bg-surface p-2">
-          <label htmlFor="question" className="sr-only">Ask a question</label>
-          <div className="flex items-end gap-3">
-            <textarea ref={inputRef} id="question" rows={1} value={question} onChange={(event) => { setQuestion(event.target.value); event.target.style.height = "auto"; event.target.style.height = `${Math.min(event.target.scrollHeight, 120)}px`; }} onKeyDown={(event) => {
-              if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
-              event.preventDefault();
-              if (!question.trim() || active || submittingRef.current) return;
-              event.currentTarget.form?.requestSubmit();
-            }} disabled={active} placeholder="Ask a question about company knowledge…" className="max-h-[120px] min-h-[40px] flex-1 resize-none overflow-y-auto rounded-md border-0 bg-transparent px-3 py-2 text-sm leading-5 outline-none disabled:bg-canvas" />
-            {active ? (
-              <button type="button" onClick={stopResponse} className="rounded-md border border-border px-3 py-2 text-sm font-medium text-accent hover:bg-canvas">Stop</button>
-            ) : (
-              <button type="submit" disabled={!question.trim()} className="rounded-md bg-accent px-3 py-2 text-sm font-medium text-white hover:bg-accentHover disabled:cursor-not-allowed disabled:opacity-50">Send</button>
-            )}
+        {empty ? (
+          <div>
+            <h1 className="text-2xl font-semibold">Hi {session?.username}, how can I help?</h1>
+            <p className="mb-5 mt-1 text-sm text-muted">Answers come from the documents your role can access.</p>
+            {composer}
+            <ul className="mt-4">
+              {(SUGGESTIONS[session?.role] || SUGGESTIONS.general).map((example) => (
+                <li key={example}>
+                  <button type="button" disabled={active} onClick={() => submitQuestion(null, example)} className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-sm hover:bg-soft">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="shrink-0 text-accent" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
+                    {example}
+                  </button>
+                </li>
+              ))}
+            </ul>
           </div>
-          <p className="mt-2 px-2 text-xs text-muted">Enter to send · Shift+Enter for a new line</p>
-        </form>
+        ) : (
+          <>
+            <div className="flex-1 space-y-8 pb-6" aria-live="polite">
+              {messages.map((message) => {
+                const refusal = /^(Out-of-Scope:|Security Violation:)/i.test(message.answer.trim());
+                const failed = message.status === "error" && !refusal;
+                return (
+                  <article key={message.id} className="space-y-4">
+                    <div className="flex justify-end">
+                      <p className="max-w-[85%] whitespace-pre-wrap break-words rounded-xl bg-soft px-4 py-2 text-sm">{message.question}</p>
+                    </div>
+                    <div className="text-sm">
+                      {message.status === "pending" && !message.answer ? (
+                        <p className="animate-pulse text-muted">{streamState === "processing" ? "Searching records and preparing an answer…" : "Checking your question…"}</p>
+                      ) : (
+                        <div className={`answer-markdown ${failed ? "rounded-lg border border-error p-3 !text-error" : refusal || message.noInformation ? "rounded-lg bg-sidebar p-3 !text-muted" : ""}`}>
+                          <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.answer}</ReactMarkdown>
+                        </div>
+                      )}
+                      {failed && <p className="mt-2 text-xs font-medium text-error">Request failed</p>}
+                      {message.status === "stopped" && <p className="mt-2 text-xs text-muted">You stopped this response.</p>}
+                      {message.sources?.length > 0 && (
+                        <details className="mt-3">
+                          <summary className="cursor-pointer font-medium text-muted">Retrieved sources ({message.sources.length})</summary>
+                          <ul className="mt-2 divide-y divide-border rounded-xl border border-border">
+                            {message.sources.map((source, index) => {
+                              const parsed = parseSource(source);
+                              return (
+                                <li key={index}>
+                                  <details className="px-3 py-2">
+                                    <summary className="cursor-pointer break-all">{parsed.fileName} <span className="text-xs text-muted">{parsed.department}</span></summary>
+                                    <p className="mt-2 whitespace-pre-wrap break-words leading-6 text-muted">{parsed.excerpt}</p>
+                                  </details>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </details>
+                      )}
+                      {message.status === "complete" && message.answer && (
+                        <button type="button" onClick={() => copyAnswer(message)} className="mt-2 rounded-md px-2 py-1 text-xs text-muted hover:bg-soft">{copiedId === message.id ? "Copied" : "Copy"}</button>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+              <div ref={bottomRef} className="scroll-mb-28" />
+            </div>
+            <div className="sticky bottom-0 bg-surface pb-4 pt-2">{composer}</div>
+          </>
+        )}
       </section>
     </main>
   );

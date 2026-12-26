@@ -3,9 +3,9 @@
 @tailwind utilities;
 :root {
  color-scheme: light;
- --background: #F7F7F5; --surface: #FFFFFF; --border: #E4E4DF;
- --text: #1F2328; --muted: #5F6670; --accent: #0F766E;
- --accent-hover: #115E59; --user-bubble: #E6F2F0; --error: #B42318;
+ --background: #FFFFFF; --surface: #FFFFFF; --sidebar: #F8F8F9; --border: #E6E6EA;
+ --text: #1F2128; --muted: #646874; --accent: #5B4BD6;
+ --accent-hover: #4A3BBF; --soft: #F0EEFC; --user-bubble: #F0EEFC; --error: #B42318;
 }
 * { box-sizing: border-box; }
 html { background: var(--background); }
