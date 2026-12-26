@@ -19,7 +19,9 @@ class FinanceReportPromptAndGuardrailTests(unittest.TestCase):
         self.assertIn("include the source report/document date", RAG_PROMPT)
         self.assertIn("include the available category/status breakdown", RAG_PROMPT)
         self.assertIn("Cite factual claims using numbered source markers [1], [2]", RAG_PROMPT)
-        self.assertIn("According to FIN-019, dated 2026-12-21", RAG_PROMPT)
+        self.assertIn("Each marker must refer only to a numbered retrieved chunk in context", RAG_PROMPT)
+        self.assertIn("Place citations next to supported claims", RAG_PROMPT)
+        self.assertNotIn("According to FIN-019, dated 2026-12-21", RAG_PROMPT)
 
     def test_official_careers_email_is_allowed_exactly(self):
         self.assertEqual(
