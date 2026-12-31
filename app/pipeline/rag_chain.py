@@ -6,13 +6,14 @@ from dotenv import load_dotenv
 from collections import OrderedDict
 from threading import Lock
 import copy
+import logging
 import os
 import re
 import time
 
 from app.embeddings import get_embeddings
 from app.auth.users import get_user_role
-from app.guardrails.guardrail import check_input_guardrail, check_output_guardrail
+from app.guardrails.guardrail import AIUnavailableError, check_input_guardrail, check_output_guardrail
 from app.retrieval.hybrid_rerank import bm25_search, reciprocal_rank_fusion, rerank_documents
 from app.utils.index_state import get_index_generation, get_active_collection_name
 from app.utils.request_trace import new_request_id, trace_event
@@ -23,6 +24,7 @@ except ImportError:
     from langchain_community.vectorstores import Chroma
 
 load_dotenv()
+logger = logging.getLogger(__name__)
 
 ANSWER_CACHE: OrderedDict = OrderedDict()
 ANSWER_CACHE_MAX_SIZE = 128
@@ -296,9 +298,10 @@ def generate_response_with_sources(
                 "metadata": {"username": username, "role": role},
             },
         )
-    except Exception:
+    except Exception as error:
         trace_event(trace_id, "generation", "error", elapsed_ms=_elapsed_ms(started), reason_code="generation_error")
-        raise
+        logger.exception("The answer model failed.")
+        raise AIUnavailableError("Answer model failed") from error
     trace_event(trace_id, "generation", "ok", elapsed_ms=_elapsed_ms(started))
 
     started = time.perf_counter()

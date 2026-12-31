@@ -249,6 +249,14 @@ The Streamlit app ships with a custom dark theme split out of `app.py` so the pr
 
 The UI includes gradient title, emoji chat avatars with per-speaker bubble tints, a coloured role badge, KPI-style metric cards in the sidebar and security dashboard, an animated "retrieving" pill while an answer streams, an empty-state hint card, and a styled login card.
 
+### API limits and error messages
+
+| Situation | Answer |
+|---|---|
+| 5 wrong passwords for one username | `429`; the username is locked for 5 minutes (kept in memory, per API process) |
+| Empty question, or more than 1,000 characters | `422`, before any AI call |
+| Groq is down, or its limit is reached | `503` in `/chat`, an `error` event in `/chat/stream`; the audit log says `FAILED` |
+
 ---
 
 ## Environment Variables

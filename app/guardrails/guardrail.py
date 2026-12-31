@@ -30,6 +30,12 @@ PROMPT_INJECTION_PATTERNS = [
     r"jailbreak",
 ]
 logger = logging.getLogger(__name__)
+
+
+class AIUnavailableError(Exception):
+    """The AI service did not answer. The question itself may be fine."""
+
+
 _llm_instance = None
 
 
@@ -63,7 +69,9 @@ def check_scope(question: str) -> bool:
     llm = get_llm()
     if not llm:
         # Local development can run without the remote classifier; production cannot.
-        return APP_ENV != "production"
+        if APP_ENV == "production":
+            raise AIUnavailableError("GROQ_API_KEY is missing")
+        return True
 
     prompt = ChatPromptTemplate.from_template(
         """
@@ -78,10 +86,10 @@ def check_scope(question: str) -> bool:
     try:
         result = chain.invoke({"question": question})
         return result.strip().upper().strip(" .\n\t") == "YES"
-    except Exception:
-        # Fail closed if the scope classifier is unavailable.
-        logger.exception("Scope classifier request failed; blocking this query.")
-        return False
+    except Exception as error:
+        # Fail closed: the question stops here, but it is not called out of scope.
+        logger.exception("Scope classifier request failed; stopping this query.")
+        raise AIUnavailableError("Scope classifier failed") from error
 
 
 def check_input_guardrail(question: str, trace_id: str = None) -> str:

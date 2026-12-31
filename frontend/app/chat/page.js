@@ -8,6 +8,8 @@ import { readSources } from "../../lib/sources.mjs";
 
 const NO_INFORMATION = "I'm sorry, I don't have that information in our records.";
 
+const MAX_QUESTION_LENGTH = 1000; // the API has the same limit
+
 const SUGGESTIONS = {
   hr: ["How many vacancies are open?", "What is still pending from onboarding?", "How much hiring feedback is pending?"],
   finance: ["How much budget is remaining?", "What is stuck with invoices?", "How do expense claims get approved?"],
@@ -85,7 +87,7 @@ export default function ChatPage() {
   async function submitQuestion(event, suggestion) {
     event?.preventDefault();
     const text = (suggestion || question).trim();
-    if (!text || active || submittingRef.current) return;
+    if (!text || text.length > MAX_QUESTION_LENGTH || active || submittingRef.current) return;
 
     submittingRef.current = true;
     setQuestion("");
@@ -206,6 +208,8 @@ export default function ChatPage() {
   const empty = messages.length === 0;
   const navButton = "w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-soft";
 
+  const tooLong = question.trim().length > MAX_QUESTION_LENGTH;
+
   const composer = (
     <form onSubmit={submitQuestion} className="rounded-xl border border-border bg-surface p-2 focus-within:border-muted">
       <label htmlFor="question" className="sr-only">Ask a question</label>
@@ -224,11 +228,16 @@ export default function ChatPage() {
             <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect width="12" height="12" rx="2" fill="currentColor" /></svg>
           </button>
         ) : (
-          <button key="send" type="submit" disabled={!question.trim()} aria-label="Send" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-white hover:bg-accentHover disabled:opacity-40">
+          <button key="send" type="submit" disabled={!question.trim() || tooLong} aria-label="Send" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-white hover:bg-accentHover disabled:opacity-40">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
           </button>
         )}
       </div>
+      {tooLong && (
+        <p role="alert" className="px-3 pt-1 text-xs text-error">
+          Your question has {question.trim().length.toLocaleString("en-US")} characters. The limit is {MAX_QUESTION_LENGTH.toLocaleString("en-US")}.
+        </p>
+      )}
     </form>
   );
 
