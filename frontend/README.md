@@ -20,7 +20,7 @@ The login route forwards credentials to `POST /api/v1/auth/login`. On success, i
 
 The browser calls `GET /api/chat/stream?question=...` on the Next.js server. The route reads the HttpOnly session cookie and forwards the question to the existing FastAPI `GET /api/v1/chat/stream?question=...` endpoint with an `Authorization: Bearer` header and `Accept: text/event-stream`. It returns the upstream response body stream directly, with no buffering or event transformation. FastAPI remains responsible for authentication, current role resolution, guardrails, retrieval, answer generation, and source selection.
 
-The UI handles the existing `metadata`, `checking`, `processing`, `token`, `done`, and `error` events. `sources` are treated as a list of strings. The exact no-information response is recognized as a distinct UI state. A guardrail refusal currently arrives as an SSE `error` event, consistent with the API stream contract.
+The UI handles the existing `metadata`, `checking`, `processing`, `token`, `done`, and `error` events. `sources` is a list of objects (number, title, file name, department, section, date and passage); `lib/sources.mjs` reads them, and `tests/source-example.json` is checked by the API tests too. The exact no-information response is recognized as a distinct UI state. A guardrail refusal currently arrives as an SSE `error` event, consistent with the API stream contract.
 
 ## Admin audit summary
 

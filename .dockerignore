@@ -13,4 +13,3 @@ resources/models/
 .streamlit/secrets.toml
 evaluation_report.md
 MASTER_PROJECT_GUIDE.md
-RBAC RAG Chatbot.md

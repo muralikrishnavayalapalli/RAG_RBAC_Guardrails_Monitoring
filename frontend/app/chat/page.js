@@ -4,18 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { readSources } from "../../lib/sources.mjs";
 
 const NO_INFORMATION = "I'm sorry, I don't have that information in our records.";
-
-function parseSource(source) {
-  const match = source.match(/^\[([^\]]+)\]\s*([^:]+):\s*["“]?([\s\S]*?)["”]?\s*$/);
-  if (!match) return { department: "Source", fileName: "Source text", excerpt: source };
-  return {
-    department: match[1].trim(),
-    fileName: match[2].trim(),
-    excerpt: match[3].trim().replace(/^["“]/, "").replace(/["”]$/, "").replace(/[*_~`>#|]/g, "").trim(),
-  };
-}
 
 const SUGGESTIONS = {
   hr: ["How many vacancies are open?", "What is still pending from onboarding?", "How much hiring feedback is pending?"],
@@ -160,7 +151,7 @@ export default function ChatPage() {
             updateLast({ answer, status: "complete" });
           } else if (event.event === "done") {
             receivedDone = true;
-            sources = Array.isArray(event.sources) ? event.sources.filter((source) => typeof source === "string") : [];
+            sources = readSources(event.sources);
             updateLast({ answer, sources, status: "complete", noInformation: answer === NO_INFORMATION });
           } else if (event.event === "error") {
             finalStatus = "error";
@@ -307,19 +298,22 @@ export default function ChatPage() {
                       {message.status === "stopped" && <p className="mt-2 text-xs text-muted">You stopped this response.</p>}
                       {message.sources?.length > 0 && (
                         <details className="mt-3">
-                          <summary className="cursor-pointer font-medium text-muted">Retrieved sources ({message.sources.length})</summary>
+                          <summary className="cursor-pointer font-medium text-muted">Sources ({message.sources.length})</summary>
                           <ul className="mt-2 divide-y divide-border rounded-xl border border-border">
-                            {message.sources.map((source, index) => {
-                              const parsed = parseSource(source);
-                              return (
-                                <li key={index}>
-                                  <details className="px-3 py-2">
-                                    <summary className="cursor-pointer break-all">{parsed.fileName} <span className="text-xs text-muted">{parsed.department}</span></summary>
-                                    <p className="mt-2 whitespace-pre-wrap break-words leading-6 text-muted">{parsed.excerpt}</p>
-                                  </details>
-                                </li>
-                              );
-                            })}
+                            {message.sources.map((source) => (
+                              <li key={source.number}>
+                                <details className="px-3 py-2">
+                                  <summary className="cursor-pointer break-words">
+                                    [{source.number}] {source.title}
+                                    <span className="mt-1 block text-xs text-muted">
+                                      {[source.department, source.section, source.date].filter(Boolean).join(", ")}
+                                    </span>
+                                  </summary>
+                                  <p className="mt-2 whitespace-pre-wrap break-words leading-6 text-muted">{source.passage}</p>
+                                  <p className="mt-2 break-all text-xs text-muted">File: {source.fileName}</p>
+                                </details>
+                              </li>
+                            ))}
                           </ul>
                         </details>
                       )}
