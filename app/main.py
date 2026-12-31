@@ -152,145 +152,118 @@ def health_check():
 
 @app.post("/api/v1/auth/login")
 def login(request: LoginRequest):
-    wait_seconds = login_lock.start_try(request.username)
+    username = request.username.lower()
+    role = get_user_role(username)
+
+    def record(status: str):
+        # People sometimes type their password as the name, so an unknown name is not saved.
+        log_audit_event(username if role else "(unknown)", role or "unknown", "LOGIN", "", status, [])
+
+    wait_seconds = login_lock.start_try(username)
     if wait_seconds:
+        record("LOCKED")
         minutes = math.ceil(wait_seconds / 60)
         raise HTTPException(
             status_code=429,
             detail=f"Too many wrong passwords. Please try again in {minutes} minute{'s' if minutes > 1 else ''}.",
             headers={"Retry-After": str(wait_seconds)},
         )
-    if not verify_credentials(request.username, request.password):
+    if not verify_credentials(username, request.password):
+        record("WRONG_PASSWORD")
         raise HTTPException(status_code=401, detail="Invalid username or password")
-    login_lock.login_worked(request.username)
-    role = get_user_role(request.username)
-    token = create_access_token(request.username, role)
+    login_lock.login_worked(username)
+    record("PASSED")
+    token = create_access_token(username, role)
     return {
         "access_token": token,
         "token_type": "bearer",
-        "username": request.username,
+        "username": username,
         "role": role,
     }
 
 
-def record_failure(trace_id: str, user: dict, action: str, question: str, error: Exception):
-    """Close the trace, write the audit log and return (HTTP status, message for the user)."""
-    ai_down = isinstance(error, AIUnavailableError)
-    if not ai_down:
-        logger.error("Chat request failed.", exc_info=error)
-    trace_event(
-        trace_id, "final_decision", "error", decision="request_failed",
-        reason_code="ai_unavailable" if ai_down else "internal_error",
-    )
-    log_audit_event(user["username"], user["role"], action, question, "FAILED", [])
-    return (503, AI_DOWN_MESSAGE) if ai_down else (500, FAILED_MESSAGE)
+def answer_steps(question: str, user: dict, action: str):
+    """The one path of a question, used by both chat routes.
+
+    Yields the progress ("checking", "processing"), then one result: "answer", "blocked" or
+    "failed". The audit log is written before the result, so a closed page cannot skip it.
+    """
+    role = user["role"]
+    trace_id = new_request_id()
+
+    def finish(audit_status: str, sources: list, trace_status: str, decision: str, reason: str = None):
+        details = {"reason_code": reason} if reason else {}
+        trace_event(trace_id, "final_decision", trace_status, decision=decision, **details)
+        log_audit_event(user["username"], role, action, question, audit_status, sources)
+
+    trace_event(trace_id, "request", "started", decision="pending", role=role)
+    yield {"step": "checking"}
+    try:
+        small_talk = get_small_talk_response(question)
+        if small_talk:
+            finish("PASSED", [], "ok", "small_talk_completed")
+            yield {"step": "answer", "response": small_talk, "sources": []}
+            return
+
+        started = time.perf_counter()
+        violation = check_input_guardrail(question, trace_id=trace_id)
+        if violation:
+            finish(f"BLOCKED: {violation}", [], "refused", "input_guardrail_block")
+            yield {"step": "blocked", "message": violation}
+            return
+        trace_event(
+            trace_id, "input_guardrail", "allowed", elapsed_ms=(time.perf_counter() - started) * 1000,
+            decision="allow", reason_code="passed",
+        )
+
+        yield {"step": "processing"}
+        # The pipeline returns only after its output guardrail has checked the answer.
+        response, sources = generate_response_with_sources(
+            role, question, username=user["username"], input_guardrail_checked=True, trace_id=trace_id,
+        )
+        log_audit_event(user["username"], role, action, question, "PASSED", sources)
+        result = {"step": "answer", "response": response, "sources": sources}
+    except AIUnavailableError:
+        finish("FAILED", [], "error", "request_failed", "ai_unavailable")
+        result = {"step": "failed", "status": 503, "message": AI_DOWN_MESSAGE}
+    except Exception:
+        logger.exception("Chat request failed.")
+        finish("FAILED", [], "error", "request_failed", "internal_error")
+        result = {"step": "failed", "status": 500, "message": FAILED_MESSAGE}
+    yield result
 
 
 @app.post("/api/v1/chat")
 def chat(request: ChatRequest, user=Depends(get_current_user)):
-    username = user["username"]
-    role = user["role"]
-
-    small_talk_response = get_small_talk_response(request.question)
-    if small_talk_response:
-        log_audit_event(username, role, "CHAT", request.question, "PASSED", [])
-        return {"response": small_talk_response, "sources": [], "role": role}
-
-    trace_id = new_request_id()
-    trace_event(trace_id, "request", "started", decision="pending", role=role)
-    guardrail_started = time.perf_counter()
-    try:
-        violation = check_input_guardrail(request.question, trace_id=trace_id)
-    except Exception as error:
-        status, message = record_failure(trace_id, user, "CHAT", request.question, error)
-        raise HTTPException(status_code=status, detail=message)
-    trace_event(
-        trace_id, "input_guardrail", "refused" if violation else "allowed",
-        elapsed_ms=(time.perf_counter() - guardrail_started) * 1000,
-        decision="refuse" if violation else "allow",
-        reason_code="guardrail_block" if violation else "passed",
-    )
-    if violation:
-        trace_event(trace_id, "final_decision", "refused", decision="input_guardrail_block")
-        log_audit_event(username, role, "CHAT", request.question, f"BLOCKED: {violation}", [])
-        return {"response": violation, "sources": [], "guardrail_triggered": True}
-
-    try:
-        response, sources = generate_response_with_sources(
-            role,
-            request.question,
-            username=username,
-            input_guardrail_checked=True,
-            trace_id=trace_id,
-        )
-    except Exception as error:
-        status, message = record_failure(trace_id, user, "CHAT", request.question, error)
-        raise HTTPException(status_code=status, detail=message)
-    log_audit_event(username, role, "CHAT", request.question, "PASSED", sources)
-    return {"response": response, "sources": sources, "role": role}
+    *_progress, result = answer_steps(request.question, user, "CHAT")
+    if result["step"] == "failed":
+        raise HTTPException(status_code=result["status"], detail=result["message"])
+    if result["step"] == "blocked":
+        return {"response": result["message"], "sources": [], "guardrail_triggered": True}
+    return {"response": result["response"], "sources": result["sources"], "role": user["role"]}
 
 
 @app.get("/api/v1/chat/stream")
 def chat_stream(question: Annotated[Question, Query()], user=Depends(get_current_user)):
-    username = user["username"]
-    role = user["role"]
+    def send(event: str, **data) -> str:
+        return f"data: {json.dumps({'event': event, **data})}\n\n"
 
     def event_generator():
-        trace_id = new_request_id()
-        trace_event(trace_id, "request", "started", decision="pending", role=role)
-        yield f"data: {json.dumps({'event': 'metadata', 'role': role})}\n\n"
-        yield f"data: {json.dumps({'event': 'checking'})}\n\n"
-
-        small_talk_response = get_small_talk_response(question)
-        if small_talk_response:
-            log_audit_event(username, role, "STREAM", question, "PASSED", [])
-            trace_event(trace_id, "final_decision", "ok", decision="small_talk_completed")
-            yield f"data: {json.dumps({'event': 'token', 'token': small_talk_response})}\n\n"
-            yield f"data: {json.dumps({'event': 'done', 'sources': []})}\n\n"
-            return
-
-        guardrail_started = time.perf_counter()
-        try:
-            violation = check_input_guardrail(question, trace_id=trace_id)
-        except Exception as error:
-            trace_event(trace_id, "input_guardrail", "error", elapsed_ms=(time.perf_counter() - guardrail_started) * 1000, decision="error", reason_code="guardrail_error")
-            _status, message = record_failure(trace_id, user, "STREAM", question, error)
-            yield f"data: {json.dumps({'event': 'error', 'message': message})}\n\n"
-            return
-
-        trace_event(
-            trace_id, "input_guardrail", "refused" if violation else "allowed",
-            elapsed_ms=(time.perf_counter() - guardrail_started) * 1000,
-            decision="refuse" if violation else "allow",
-            reason_code="guardrail_block" if violation else "passed",
-        )
-        if violation:
-            trace_event(trace_id, "final_decision", "refused", decision="input_guardrail_block")
-            log_audit_event(username, role, "STREAM", question, f"BLOCKED: {violation}", [])
-            yield f"data: {json.dumps({'event': 'error', 'message': violation})}\n\n"
-            return
-
-        yield f"data: {json.dumps({'event': 'processing'})}\n\n"
-        try:
-            response, sources = generate_response_with_sources(
-                role, question, username=username,
-                input_guardrail_checked=True, trace_id=trace_id,
-            )
-        except Exception as error:
-            trace_event(trace_id, "pipeline", "error", decision="request_failed", reason_code="pipeline_error")
-            _status, message = record_failure(trace_id, user, "STREAM", question, error)
-            yield f"data: {json.dumps({'event': 'error', 'message': message})}\n\n"
-            return
-
-        # The pipeline returns only after its output guardrail has checked the answer.
-        yield f"data: {json.dumps({'event': 'token', 'token': response})}\n\n"
-        log_audit_event(username, role, "STREAM", question, "PASSED", sources)
-        yield f"data: {json.dumps({'event': 'done', 'sources': sources})}\n\n"
+        yield send("metadata", role=user["role"])
+        for item in answer_steps(question, user, "STREAM"):
+            if item["step"] == "answer":
+                yield send("token", token=item["response"])
+                yield send("done", sources=item["sources"])
+            elif item["step"] in {"blocked", "failed"}:
+                yield send("error", message=item["message"])
+            else:
+                yield send(item["step"])
 
     return StreamingResponse(
         event_generator(), media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
 
 @app.get("/api/v1/traces")
 def request_traces(user=Depends(get_current_user)):

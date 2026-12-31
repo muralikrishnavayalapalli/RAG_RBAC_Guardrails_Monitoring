@@ -36,7 +36,7 @@ class VerifiableCitationTests(unittest.TestCase):
         self.assertIn("Employees may request leave", context)
 
     def test_sources_return_required_metadata_and_full_guarded_passage(self):
-        with patch("app.pipeline.rag_chain.check_output_guardrail", side_effect=lambda text: text.replace("personal@example.org", "[REDACTED]")) as guard:
+        with patch("app.pipeline.rag_chain.check_output_guardrail", side_effect=lambda text, _context="": text.replace("personal@example.org", "[REDACTED]")) as guard:
             sources = format_sources(self.docs)
         self.assertEqual(sources[0]["number"], 1)
         self.assertEqual(sources[0]["file_name"], "HR-001_leave_policy.md")

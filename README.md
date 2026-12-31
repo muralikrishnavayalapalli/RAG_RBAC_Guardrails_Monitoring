@@ -260,6 +260,10 @@ The UI includes gradient title, emoji chat avatars with per-speaker bubble tints
 | Empty question, or more than 1,000 characters | `422`, before any AI call |
 | Groq is down, or its limit is reached | `503` in `/chat`, an `error` event in `/chat/stream`; the audit log says `FAILED` |
 
+### Audit log
+
+Every question and every sign-in writes one JSON line: time, username, role, result (`PASSED`, `BLOCKED`, `FAILED`, `WRONG_PASSWORD`, `LOCKED`) and the names of the files that were read. The question and the answer are never saved. An unknown username is saved as `(unknown)`, because people sometimes type their password there. Admins see the summary and the last 50 events on the website.
+
 ---
 
 ## Environment Variables

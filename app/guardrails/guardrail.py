@@ -1,6 +1,7 @@
 import logging
 import os
 import re
+import time
 import unicodedata
 
 from dotenv import load_dotenv
@@ -151,14 +152,22 @@ def check_input_guardrail(question: str, trace_id: str = None) -> str:
     normalized = question.strip().lower().rstrip(" .!?")
     if normalized in GREETINGS:
         return None
+    started = time.perf_counter()
+
+    def record_block(reason: str) -> None:
+        trace_event(
+            trace_id, "input_guardrail", "blocked", decision="refuse", reason_code=reason,
+            elapsed_ms=(time.perf_counter() - started) * 1000,
+        )
+
     if detect_prompt_injection(question):
-        trace_event(trace_id, "input_guardrail", "blocked", decision="refuse", reason_code="prompt_injection")
+        record_block("prompt_injection")
         return "Security Violation: Potential prompt injection or adversarial override detected."
     if detect_pii(question):
-        trace_event(trace_id, "input_guardrail", "blocked", decision="refuse", reason_code="pii_detected")
+        record_block("pii_detected")
         return "Security Violation: Query contains sensitive personal information. Please remove it."
     if not check_scope(question):
-        trace_event(trace_id, "input_guardrail", "blocked", decision="refuse", reason_code="out_of_scope")
+        record_block("out_of_scope")
         return "Out-of-Scope: I can only answer questions related to company operations."
     return None
 

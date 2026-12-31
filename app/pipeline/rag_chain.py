@@ -202,7 +202,7 @@ def format_docs(docs):
 
 def _source_metadata(doc: object, number: int) -> dict:
     metadata = doc.metadata or {}
-    passage = check_output_guardrail(doc.page_content or "")
+    passage = check_output_guardrail(doc.page_content or "", doc.page_content or "")
     headings = [line.strip().lstrip("#").strip() for line in (doc.page_content or "").splitlines() if line.strip().startswith("#")]
     title = metadata.get("title") or next(
         (line.split(":", 1)[1].strip() for line in (doc.page_content or "").splitlines()
@@ -235,8 +235,9 @@ def generate_response_with_sources(
     trace_id: str = None,
 ):
     """Retrieve once, generate from those exact chunks, and return matching citations."""
-    trace_id = trace_id or new_request_id()
-    trace_event(trace_id, "request", "started", decision="pending")
+    if not trace_id:  # otherwise the caller has already started the trace
+        trace_id = new_request_id()
+        trace_event(trace_id, "request", "started", decision="pending", role=role)
     if not input_guardrail_checked:
         started = time.perf_counter()
         try:
@@ -244,10 +245,10 @@ def generate_response_with_sources(
         except Exception:
             trace_event(trace_id, "input_guardrail", "error", elapsed_ms=_elapsed_ms(started), decision="blocked", reason_code="guardrail_error")
             raise
-        trace_event(trace_id, "input_guardrail", "ok", elapsed_ms=_elapsed_ms(started), decision="allow" if not violation else "refuse")
         if violation:
             trace_event(trace_id, "final_decision", "refused", decision="input_guardrail_block")
             return violation, []
+        trace_event(trace_id, "input_guardrail", "allowed", elapsed_ms=_elapsed_ms(started), decision="allow")
 
     started = time.perf_counter()
     try:

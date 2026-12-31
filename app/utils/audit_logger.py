@@ -26,9 +26,10 @@ if not any(getattr(handler, "_is_security_audit_handler", False) for handler in 
     audit_logger.addHandler(handler)
 
 
-def _source_label(source: str) -> str:
-    """Keep source identity in audit records without copying retrieved text snippets."""
-    return str(source).split(":", 1)[0][:200]
+def _source_label(source) -> str:
+    """Only the file name: the retrieved text never goes into the log."""
+    name = source.get("file_name") if isinstance(source, dict) else str(source).split(":", 1)[0]
+    return str(name or "unknown")[:200]
 
 
 def log_audit_event(
@@ -43,7 +44,7 @@ def log_audit_event(
     event = {
         "event_id": uuid4().hex,
         "timestamp": datetime.now(timezone.utc).isoformat(),
-        "username": username,
+        "username": username.lower(),
         "role": role,
         "action": action,
         "query_length": len(question or ""),
