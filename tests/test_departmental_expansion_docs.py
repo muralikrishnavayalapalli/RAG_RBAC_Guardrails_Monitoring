@@ -49,7 +49,8 @@ class DepartmentalExpansionAccessTests(unittest.TestCase):
                 self.assertEqual(3, len(questions))
 
     def test_real_retrieve_contexts_enforces_department_access(self):
-        with tempfile.TemporaryDirectory() as directory:
+        # Windows cannot delete the files while Chroma still has them open.
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
             store = Chroma(
                 collection_name="departmental_access_test",
                 persist_directory=directory,

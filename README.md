@@ -60,7 +60,7 @@ app/
   ingestion/
     ingest.py            # Loads .md/.csv docs, chunks, tags with role, stores in ChromaDB
   pipeline/
-    rag_chain.py          # Hybrid retrieval + RBAC filter + Groq chain + semantic cache + streaming
+    rag_chain.py          # Hybrid retrieval + RBAC filter + Groq chain + answer cache + streaming
   retrieval/
     hybrid_rerank.py      # BM25 search, Reciprocal Rank Fusion, cross-encoder re-ranking
   embeddings/
@@ -268,7 +268,6 @@ The UI includes gradient title, emoji chat avatars with per-speaker bubble tints
 | `AUDIT_LOG_PATH` | No | JSON audit log path; Docker Compose assigns separate persistent API/UI files |
 | `GEMINI_API_KEY` | No | Only needed to regenerate the synthetic Ragas testset (`gemini-2.0-flash`) |
 | `RAGAS_SAMPLE_SIZE` | No | Evaluate only the first N testset questions; unset = all |
-| `SEMANTIC_CACHE_THRESHOLD` | No | Cosine similarity required for a semantic-cache hit (default `0.92`) |
 | `LANGCHAIN_API_KEY` | No | Enables LangSmith tracing |
 | `LANGCHAIN_TRACING_V2` | No | Set to `true` to activate tracing |
 | `LANGCHAIN_ENDPOINT` | No | LangSmith endpoint (default `https://api.smith.langchain.com`) |

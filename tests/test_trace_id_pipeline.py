@@ -9,7 +9,7 @@ from app.pipeline import rag_chain
 
 class RealPipelineTraceIdTests(unittest.TestCase):
     def setUp(self):
-        rag_chain.SEMANTIC_CACHE.clear()
+        rag_chain.clear_answer_cache()
         self.docs = [Document(
             page_content="The annual leave policy allows 20 days.",
             metadata={"chunk_id": "HR-001", "role": "hr", "source": "leave_policy.txt"},
@@ -70,7 +70,7 @@ class ApiRoutesUseRealPipelineTests(unittest.IsolatedAsyncioTestCase):
     user = {"username": "test-user", "role": "hr"}
 
     def setUp(self):
-        rag_chain.SEMANTIC_CACHE.clear()
+        rag_chain.clear_answer_cache()
         self.docs = [Document(
             page_content="The annual leave policy allows 20 days.",
             metadata={"chunk_id": "HR-001", "role": "hr", "source": "leave_policy.txt"},

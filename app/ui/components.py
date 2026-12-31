@@ -82,7 +82,7 @@ def render_sidebar(username: str, role: str, nav_pages=None):
         right.metric(
             "Cache",
             "Active ⚡",
-            help="Semantic cache and cross-encoder re-ranking are enabled.",
+            help="Answer cache and cross-encoder re-ranking are enabled.",
         )
         st.caption("🔒 Vector store filtered by role · Cross-encoder re-ranking on")
         st.divider()

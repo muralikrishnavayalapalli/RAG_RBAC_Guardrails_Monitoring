@@ -3,6 +3,9 @@ from langchain_core.output_parsers import StrOutputParser
 from langchain_groq import ChatGroq
 from langchain_chroma import Chroma
 from dotenv import load_dotenv
+from collections import OrderedDict
+from threading import Lock
+import copy
 import os
 import re
 import time
@@ -21,9 +24,9 @@ except ImportError:
 
 load_dotenv()
 
-SEMANTIC_CACHE: list = []
-SEMANTIC_CACHE_THRESHOLD = float(os.getenv("SEMANTIC_CACHE_THRESHOLD", "0.92"))
-SEMANTIC_CACHE_MAX_SIZE = 128
+ANSWER_CACHE: OrderedDict = OrderedDict()
+ANSWER_CACHE_MAX_SIZE = 128
+_answer_cache_lock = Lock()
 NEUTRAL_FALLBACK = "I'm sorry, I don't have that information in our records."
 
 
@@ -53,28 +56,21 @@ Answer:
 """
 
 
-def _cosine_similarity(a, b) -> float:
-    dot = sum(x * y for x, y in zip(a, b))
-    norm_a = sum(x * x for x in a) ** 0.5
-    norm_b = sum(x * x for x in b) ** 0.5
-    return dot / (norm_a * norm_b) if norm_a and norm_b else 0.0
+def _cache_key(role: str, question: str, persist_directory: str) -> tuple:
+    """Only capitals, spaces and the final punctuation may differ. "Q1" and "Q2" are different questions."""
+    same_words = " ".join(question.casefold().split()).rstrip(" ?!.")
+    return role, get_index_generation(persist_directory), persist_directory, same_words
 
 
 def _cache_lookup_entry(role: str, question: str, persist_directory: str = "./chroma_db"):
-    """Return a cache entry only when both role and active index generation match."""
-    generation = get_index_generation(persist_directory)
-    query_vector = get_embeddings().embed_query(question)
-    best_entry, best_score = None, 0.0
-    for entry in SEMANTIC_CACHE:
-        if entry.get("role") != role or entry.get("generation") != generation:
-            continue
-        score = _cosine_similarity(query_vector, entry["vector"])
-        if score > best_score:
-            best_entry, best_score = entry, score
-    if best_entry is not None and best_score >= SEMANTIC_CACHE_THRESHOLD:
-        print(f"SEMANTIC CACHE HIT (similarity={best_score:.3f})")
-        return best_entry
-    return None
+    """The saved answer to exactly this question, for this role and the current documents."""
+    key = _cache_key(role, question, persist_directory)
+    with _answer_cache_lock:
+        entry = ANSWER_CACHE.get(key)
+        if entry is None:
+            return None
+        ANSWER_CACHE.move_to_end(key)
+        return copy.deepcopy(entry)
 
 
 def _cache_store(
@@ -84,16 +80,17 @@ def _cache_store(
     sources: list = None,
     persist_directory: str = "./chroma_db",
 ) -> None:
-    if len(SEMANTIC_CACHE) >= SEMANTIC_CACHE_MAX_SIZE:
-        SEMANTIC_CACHE.pop(0)
-    SEMANTIC_CACHE.append({
-        "role": role,
-        "question": question,
-        "answer": answer,
-        "sources": list(sources or []),
-        "vector": get_embeddings().embed_query(question),
-        "generation": get_index_generation(persist_directory),
-    })
+    key = _cache_key(role, question, persist_directory)
+    with _answer_cache_lock:
+        ANSWER_CACHE[key] = {"answer": answer, "sources": copy.deepcopy(list(sources or []))}
+        ANSWER_CACHE.move_to_end(key)
+        while len(ANSWER_CACHE) > ANSWER_CACHE_MAX_SIZE:
+            ANSWER_CACHE.popitem(last=False)
+
+
+def clear_answer_cache() -> None:
+    with _answer_cache_lock:
+        ANSWER_CACHE.clear()
 
 
 def _build_prompt_chain():
@@ -311,9 +308,11 @@ def generate_response_with_sources(
         trace_event(trace_id, "output_guardrail", "error", elapsed_ms=_elapsed_ms(started), reason_code="output_guardrail_error")
         raise
     trace_event(trace_id, "output_guardrail", "ok", elapsed_ms=_elapsed_ms(started), decision="redacted_or_passed")
-    sources = [] if safe_response.strip() == NEUTRAL_FALLBACK else format_sources(docs)
-    _cache_store(role, question, safe_response, sources, persist_directory)
-    trace_event(trace_id, "final_decision", "ok", decision="fallback" if safe_response.strip() == NEUTRAL_FALLBACK else "answer_returned")
+    found_nothing = safe_response.strip() == NEUTRAL_FALLBACK
+    sources = [] if found_nothing else format_sources(docs)
+    if not found_nothing:  # the next try may find something
+        _cache_store(role, question, safe_response, sources, persist_directory)
+    trace_event(trace_id, "final_decision", "ok", decision="fallback" if found_nothing else "answer_returned")
     return safe_response, sources
 
 
