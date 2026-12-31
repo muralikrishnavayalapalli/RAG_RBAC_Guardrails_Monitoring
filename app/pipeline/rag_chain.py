@@ -1,7 +1,6 @@
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
 from langchain_groq import ChatGroq
-from langchain_chroma import Chroma
 from dotenv import load_dotenv
 from collections import OrderedDict
 from threading import Lock
@@ -15,13 +14,8 @@ from app.embeddings import get_embeddings
 from app.auth.users import get_user_role
 from app.guardrails.guardrail import AIUnavailableError, check_input_guardrail, check_output_guardrail
 from app.retrieval.hybrid_rerank import bm25_search, reciprocal_rank_fusion, rerank_documents
-from app.utils.index_state import get_index_generation, get_active_collection_name
+from app.utils.index_state import get_index_generation, open_index
 from app.utils.request_trace import new_request_id, trace_event
-
-try:
-    from langchain_chroma import Chroma
-except ImportError:
-    from langchain_community.vectorstores import Chroma
 
 load_dotenv()
 logger = logging.getLogger(__name__)
@@ -106,13 +100,7 @@ def _build_prompt_chain():
 
 def build_rag_chain(persist_directory: str, role: str):
     """Build the LangChain-compatible hybrid RAG chain used by offline evaluation."""
-    if not os.path.exists(persist_directory):
-        raise FileNotFoundError(f"Vector database not found at {persist_directory}")
-    vectorstore = Chroma(
-        collection_name=get_active_collection_name(persist_directory),
-        persist_directory=persist_directory,
-        embedding_function=get_embeddings(),
-    )
+    vectorstore = open_index(persist_directory, get_embeddings())
 
     search_kwargs = {"k": 6}
     if role != "admin":
@@ -152,11 +140,7 @@ def retrieve_contexts(
 ):
     """Hybrid retrieval: dense + BM25 -> RRF -> cross-encoder rerank."""
     if vectorstore is None:
-        vectorstore = Chroma(
-            collection_name=get_active_collection_name(persist_directory),
-            persist_directory=persist_directory,
-            embedding_function=get_embeddings(),
-        )
+        vectorstore = open_index(persist_directory, get_embeddings())
     search_kwargs = {"k": 6}
     if role != "admin":
         search_kwargs["filter"] = {"$or": [{"role": role}, {"role": "general"}]}

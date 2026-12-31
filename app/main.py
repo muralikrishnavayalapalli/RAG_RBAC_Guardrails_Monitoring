@@ -12,7 +12,6 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.security import HTTPBearer
 from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import text
-from langchain_chroma import Chroma
 
 from app.auth import login_lock
 from app.auth.database import engine
@@ -25,7 +24,7 @@ from app.utils.small_talk import get_small_talk_response
 from app.utils.audit_logger import log_audit_event
 from app.utils.request_trace import new_request_id, trace_event, get_request_traces
 from app.utils.audit_reader import read_audit_events, summarize_events
-from app.utils.index_state import get_active_collection_name, get_index_generation
+from app.utils.index_state import get_index_generation, open_index
 
 APP_ENV = os.getenv("APP_ENV", "development").strip().lower()
 _configured_origins = os.getenv("CORS_ALLOWED_ORIGINS", "").strip()
@@ -126,13 +125,7 @@ def health_ready():
 
     try:
         persist_directory = "./chroma_db"
-        if not os.path.isdir(persist_directory):
-            raise RuntimeError("Vector store directory is missing")
-        vectorstore = Chroma(
-            collection_name=get_active_collection_name(persist_directory),
-            persist_directory=persist_directory,
-            embedding_function=get_embeddings(),
-        )
+        vectorstore = open_index(persist_directory, get_embeddings())
         chunk_count = vectorstore._collection.count()
         if chunk_count < 1:
             raise RuntimeError("Active vector collection is empty")

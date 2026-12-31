@@ -50,14 +50,14 @@ The ingestion process now:
 5. Checks the stored chunk count.
 6. Atomically switches the active-collection marker only after validation succeeds.
 
-If staging fails, the previous active collection remains selected. Previous collections are intentionally retained for rollback; a retention/cleanup command is still required before long-term use. If the process crashes while holding the writer lock, verify no ingestion process is running before manually removing chroma_db/.ingestion.lock.
+If staging fails, the previous active collection remains selected. The active and the previous collection are kept; older ones are deleted. The operating system frees the writer lock when a process stops, so a crash needs no manual cleanup. The containers run `python -m app.ingestion.ingest --if-needed` at every start: it rebuilds only if the documents changed.
 
 ## Security and response behavior
 
 - API authorization resolves the current role from the database on every request; JWT role claims are informational only.
 - Streamed answers are buffered and PII-redacted before being released. SSE remains available, but token-by-token display is intentionally disabled until a safe rolling redactor is implemented.
 - Answer generation and source citations now use the same retrieved document objects.
-- Semantic and BM25 caches are scoped to the active index generation.
+- Answer and BM25 caches are scoped to the active index generation.
 - Embedding batches retry with smaller batches and validate vector count, dimension and finite values.
 - Audit logs are JSON lines, rotate at 5 MB with five backups, and omit query/document contents. Compose keeps API and Streamlit audit files separate to avoid multi-process rotation races.
 - Readiness checks the SQL database and active Chroma collection without depending on the external LLM; liveness is a separate lightweight endpoint.
@@ -65,8 +65,7 @@ If staging fails, the previous active collection remains selected. Previous coll
 ## Current limitations to address before a wider rollout
 
 - Per-document version lifecycle/job records are not yet stored in SQL; the current version pointer is index/collection-level, with per-document hashes in chunk metadata.
-- Old Chroma collections are retained; automated retention cleanup and rollback tooling are still pending.
-- A stale ingestion lock after a hard process crash requires operator verification/removal.
+- A rollback command for the previous collection is still pending.
 - The local persistent Chroma deployment still needs an operational decision about concurrent access from multiple containers. Keep ingestion as a single writer and test this deployment topology under realistic load.
 - The final regression/load test suite and real production deployment verification are still pending.
 

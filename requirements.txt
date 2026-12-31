@@ -15,6 +15,7 @@ langchain-google-genai>=2.0
 langchain-text-splitters>=0.3
 chromadb>=0.5
 rank_bm25>=0.2.2
+filelock>=3.16
 
 # --- ML / Embeddings ---
 # CPU-only torch + torchvision MUST be installed BEFORE sentence-transformers, otherwise
