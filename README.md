@@ -43,7 +43,7 @@ An internal company chatbot that answers questions over department documents (fi
 
 **RBAC via ChromaDB metadata filtering, not middleware or separate collections** — every chunk is tagged with a `role` during ingestion. At query time, the retriever applies a filter (`{"$or": [{"role": role}, {"role": "general"}]}`) so a finance user's search never returns HR chunks — they're excluded inside the vector search itself, not hidden after the fact. Admin bypasses the filter entirely. One collection is simpler to maintain than five.
 
-**Two-layer guardrails — input and output** — Input: regex-based PII detection (email, phone, Aadhaar patterns) blocks the query before it reaches the LLM, plus an LLM-as-judge scope check ("is this a company-business question?") to reject off-topic queries. Output: the same PII regex is re-applied to the LLM's response and matches are redacted, catching anything that leaked through generation. This is not a full enterprise guardrail suite — injection detection is pattern-based rather than a trained classifier, so novel phrasings can slip through — but it covers the core production risks for an internal tool: accidental PII exposure and trivial prompt overrides.
+**Two-layer guardrails — input and output** — Input: regex-based PII detection (private emails, phone numbers, Aadhaar, PAN, bank cards) blocks the query before it reaches the LLM, plus an LLM-as-judge scope check ("is this a company-business question?") to reject off-topic queries. Output: private numbers in the answer are redacted, and an email is shown only if it is in the documents retrieved for that role. This is not a full enterprise guardrail suite — injection detection is pattern-based rather than a trained classifier, so novel phrasings can slip through — but it covers the core production risks for an internal tool: accidental PII exposure and trivial prompt overrides.
 
 **RecursiveCharacterTextSplitter over naive character splitting** — 1000-character chunks with 200-character overlap, using separators that try paragraph breaks first, then lines, then sentences. This avoids cutting text mid-sentence, and the overlap means an answer spanning two chunks still has enough context in each.
 
@@ -123,15 +123,16 @@ if role != "admin":
 ## Guardrails
 
 **Input (checked before the query reaches the LLM):**
-- PII detection via regex — email, 10-digit phone, Aadhaar-style patterns — blocks the query immediately if matched
+- PII detection via regex — private emails, phone numbers, Aadhaar, PAN, bank cards — blocks the query immediately if matched. Company emails, years and money amounts (`₹`, `Rs`, `INR`) are allowed
 - Prompt-injection / jailbreak detection via a curated regex set (`ignore previous instructions`, `reveal your system prompt`, `system prompt override`, DAN-mode overrides, …) — rejects adversarial instructions before any model call
 - Scope check via an LLM-as-judge prompt ("Is this question related to company business — HR, finance, marketing, engineering? Answer only YES or NO.") — rejects off-topic queries
 
 **Output (checked before the response is shown):**
-- Same PII regex patterns applied to the LLM's response; any match is replaced with `[REDACTED]`
+- Private numbers are replaced with `[REDACTED]`
+- An email is shown only if it is in the documents retrieved for the user's role; an invented email becomes `[REDACTED]`
 
 **Known gaps (by design):**
-- Injection/jailbreak detection is regex-based over a curated pattern list — clever paraphrases of an attack can bypass it
+- Injection/jailbreak detection is regex-based over a curated pattern list — clever paraphrases of an attack can bypass it (16 of 20 attack sentences written after the rules were caught). Role access does not depend on it: documents of other roles are never retrieved
 - Patterns are English-only, and the scope judge adds one LLM call of latency on the first (non-cached) query of a session
 - Hallucination is not caught at the guardrail level — it's measured separately via Ragas offline evaluation
 
@@ -268,7 +269,7 @@ The UI includes gradient title, emoji chat avatars with per-speaker bubble tints
 | `JWT_SECRET_KEY` | Yes in production | Unique signing secret, at least 32 characters; development fallback is warning-only |
 | `ALGORITHM` | No | JWT signing algorithm (default `HS256`) |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | No | Access-token lifetime in minutes (default `60`) |
-| `COMPANY_DOMAIN` | No | Trusted email domain the output guardrail leaves un-redacted (default `company.com`) |
+| `COMPANY_EMAIL_DOMAINS` | No | Email domains allowed inside questions, comma-separated (default `finsolve.com,fintechco.com`) |
 | `DATABASE_URL` | No | Local SQLAlchemy URL (default `sqlite:///./app_auth.db`) |
 | `DOCKER_DATABASE_URL` | No | Optional Docker database URL; default is persistent SQLite at `/app/data/app_auth.db` |
 | `CORS_ALLOWED_ORIGINS` | Yes in production | Exact frontend origins, comma-separated; wildcard is rejected |

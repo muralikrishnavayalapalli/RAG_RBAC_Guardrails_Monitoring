@@ -306,7 +306,7 @@ def generate_response_with_sources(
 
     started = time.perf_counter()
     try:
-        safe_response = check_output_guardrail(raw_response)
+        safe_response = check_output_guardrail(raw_response, formatted_context)
     except Exception:
         trace_event(trace_id, "output_guardrail", "error", elapsed_ms=_elapsed_ms(started), reason_code="output_guardrail_error")
         raise

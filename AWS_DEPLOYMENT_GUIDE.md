@@ -89,7 +89,7 @@ cat << 'EOF' > .env
 GROQ_API_KEY=your_actual_groq_api_key
 JWT_SECRET_KEY=change-this-to-a-random-secret-key-32-chars
 LANGCHAIN_TRACING_V2=false
-COMPANY_DOMAIN=company.com
+COMPANY_EMAIL_DOMAINS=finsolve.com,fintechco.com
 
 # Memory optimization for 1-vCPU Free Tier
 OMP_NUM_THREADS=1
