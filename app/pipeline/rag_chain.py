@@ -12,8 +12,9 @@ import time
 
 from app.embeddings import get_embeddings
 from app.auth.users import get_user_role
+from app.pipeline.employee_table import EMPLOYEE_FILE, answer_from_table
 from app.guardrails.guardrail import AIUnavailableError, check_input_guardrail, check_output_guardrail
-from app.retrieval.hybrid_rerank import bm25_search, reciprocal_rank_fusion, rerank_documents
+from app.retrieval.hybrid_rerank import bm25_search, get_bm25_index, reciprocal_rank_fusion, rerank_documents
 from app.utils.index_state import get_index_generation, open_index
 from app.utils.request_trace import new_request_id, trace_event
 
@@ -225,6 +226,17 @@ def _source_metadata(doc: object, number: int) -> dict:
 def format_sources(docs: list) -> list:
     return [_source_metadata(doc, number) for number, doc in enumerate(docs, start=1)]
 
+
+def _answer_about_all_employees(role: str, question: str, persist_directory: str):
+    """Calculate over the employee records, but only over documents this role may read."""
+    try:
+        index = get_bm25_index(role, open_index(persist_directory, get_embeddings()), persist_directory)
+        return answer_from_table(question, index["docs"]) if index else None
+    except Exception:
+        logger.exception("The employee table could not be used; the search answers instead.")
+        return None
+
+
 def generate_response_with_sources(
     role: str,
     question: str,
@@ -249,6 +261,17 @@ def generate_response_with_sources(
             trace_event(trace_id, "final_decision", "refused", decision="input_guardrail_block")
             return violation, []
         trace_event(trace_id, "input_guardrail", "allowed", elapsed_ms=_elapsed_ms(started), decision="allow")
+
+    started = time.perf_counter()
+    table_answer = _answer_about_all_employees(role, question, persist_directory)
+    trace_event(
+        trace_id, "employee_table", "ok", elapsed_ms=_elapsed_ms(started),
+        decision="calculated" if table_answer else "not_used",
+        document_ids=[EMPLOYEE_FILE] if table_answer else [],
+    )
+    if table_answer:
+        trace_event(trace_id, "final_decision", "ok", decision="answer_returned")
+        return table_answer
 
     started = time.perf_counter()
     try:

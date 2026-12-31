@@ -11,7 +11,7 @@ const NO_INFORMATION = "I'm sorry, I don't have that information in our records.
 const MAX_QUESTION_LENGTH = 1000; // the API has the same limit
 
 const SUGGESTIONS = {
-  hr: ["How many vacancies are open?", "What is still pending from onboarding?", "How much hiring feedback is pending?"],
+  hr: ["How many vacancies are open?", "What is the average salary in each department?", "Who has more than 28 days of leave balance?"],
   finance: ["How much budget is remaining?", "What is stuck with invoices?", "How do expense claims get approved?"],
   engineering: ["How many sprint tasks are incomplete?", "How many incidents are still open?", "What is the release process?"],
   marketing: ["Can a campaign launch without approval?", "What goes in a campaign brief?", "How do I request a campaign review?"],
