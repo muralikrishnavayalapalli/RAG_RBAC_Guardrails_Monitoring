@@ -89,15 +89,15 @@ This master guide incorporates **all enterprise-grade advancements**:
 
 | File Path | Enterprise Capability Added | Interview Impact |
 |---|---|---|
-| [`app/auth/users.py`](file:///c:/Users/Lenovo/Music/Projects/RAG_RBAC_Guardrails_Monitoring/app/auth/users.py) | **JWT / OAuth2 Auth** + Bcrypt Hashing | Demonstrates production token authentication & role claims payload. |
-| [`app/utils/audit_logger.py`](file:///c:/Users/Lenovo/Music/Projects/RAG_RBAC_Guardrails_Monitoring/app/utils/audit_logger.py) | **Structured Security Audit Logging** | Demonstrates SOC2/HIPAA compliance logging standards. |
-| [`app/guardrails/guardrail.py`](file:///c:/Users/Lenovo/Music/Projects/RAG_RBAC_Guardrails_Monitoring/app/guardrails/guardrail.py) | **Prompt Injection Shield** + PII + Scope Check | Protects against system overrides, DAN attacks, and indirect injection. |
-| [`app/retrieval/hybrid_rerank.py`](file:///c:/Users/Lenovo/Music/Projects/RAG_RBAC_Guardrails_Monitoring/app/retrieval/hybrid_rerank.py) | **Hybrid Search (BM25+Vector)** + **Cross-Encoder Re-Ranker** | Measured **Context Precision 0.50 → 0.94** and **Context Recall 0.50 → 1.00** vs dense-only top-3. |
-| [`app/pipeline/rag_chain.py`](file:///c:/Users/Lenovo/Music/Projects/RAG_RBAC_Guardrails_Monitoring/app/pipeline/rag_chain.py) | **Semantic Cache** + Streaming Chain | Sub-10ms cache latency & real-time token streaming. |
-| [`app/main.py`](file:///c:/Users/Lenovo/Music/Projects/RAG_RBAC_Guardrails_Monitoring/app/main.py) | **FastAPI SSE Streaming** + Async Ingestion | Production REST API with EventSource streaming. |
-| [`app.py`](file:///c:/Users/Lenovo/Music/Projects/RAG_RBAC_Guardrails_Monitoring/app.py) | **Reactive Streamlit UI** with `st.write_stream` | Real-time token streaming & role pill badges. |
-| [`app/ui/`](file:///c:/Users/Lenovo/Music/Projects/RAG_RBAC_Guardrails_Monitoring/app/ui) | **Presentation layer** (theme + components) | Dark themed chat UI, avatars, KPI cards — styling isolated from backend logic. |
-| [`.streamlit/config.toml`](file:///c:/Users/Lenovo/Music/Projects/RAG_RBAC_Guardrails_Monitoring/.streamlit/config.toml) | **Declarative Streamlit theme** | Dark palette + accent colour that mirrors the custom CSS. |
+| [`app/auth/users.py`](../../app/auth/users.py) | **JWT / OAuth2 Auth** + Bcrypt Hashing | Demonstrates production token authentication & role claims payload. |
+| [`app/utils/audit_logger.py`](../../app/utils/audit_logger.py) | **Structured Security Audit Logging** | Demonstrates SOC2/HIPAA compliance logging standards. |
+| [`app/guardrails/guardrail.py`](../../app/guardrails/guardrail.py) | **Prompt Injection Shield** + PII + Scope Check | Protects against system overrides, DAN attacks, and indirect injection. |
+| [`app/retrieval/hybrid_rerank.py`](../../app/retrieval/hybrid_rerank.py) | **Hybrid Search (BM25+Vector)** + **Cross-Encoder Re-Ranker** | Measured **Context Precision 0.50 → 0.94** and **Context Recall 0.50 → 1.00** vs dense-only top-3. |
+| [`app/pipeline/rag_chain.py`](../../app/pipeline/rag_chain.py) | **Semantic Cache** + Streaming Chain | Sub-10ms cache latency & real-time token streaming. |
+| [`app/main.py`](../../app/main.py) | **FastAPI SSE Streaming** + Async Ingestion | Production REST API with EventSource streaming. |
+| [`app.py`](../../app.py) | **Reactive Streamlit UI** with `st.write_stream` | Real-time token streaming & role pill badges. |
+| [`app/ui/`](../../app/ui) | **Presentation layer** (theme + components) | Dark themed chat UI, avatars, KPI cards — styling isolated from backend logic. |
+| [`.streamlit/config.toml`](../../.streamlit/config.toml) | **Declarative Streamlit theme** | Dark palette + accent colour that mirrors the custom CSS. |
 
 ---
 
@@ -291,7 +291,7 @@ def check_output_guardrail(response: str) -> str:
 #### ❓ Why Implement This?
 Combines **BM25 Lexical Search** (for exact acronyms & financial numbers) with **ChromaDB Dense Vector Search** using **Reciprocal Rank Fusion (RRF)**. Then, passes the top-8 RRF-fused candidates through a **Cross-Encoder Re-Ranker** (`ms-marco-MiniLM-L-6-v2`) to select the top-3 most precise chunks.
 
-> **Impact**: Measured **Context Precision 0.50 → 0.94** and **Context Recall 0.50 → 1.00** against the dense-only top-3 baseline — see [`evaluation_report.md`](file:///c:/Users/Lenovo/Music/Projects/RAG_RBAC_Guardrails_Monitoring/evaluation_report.md).
+> **Impact**: Measured **Context Precision 0.50 → 0.94** and **Context Recall 0.50 → 1.00** against the dense-only top-3 baseline — see [`evaluation_report.md`](../../evaluation_report.md).
 
 Create a new file `app/retrieval/hybrid_rerank.py`:
 
@@ -728,15 +728,15 @@ uvicorn app.main:app --reload --port 8000
 ## 5. Interview Prep & Defense Suite
 
 Refer to companion guides in workspace:
-- **[RBAC RAG Chatbot.md](file:///c:/Users/Lenovo/Music/Projects/RAG_RBAC_Guardrails_Monitoring/RBAC%20RAG%20Chatbot.md)**: 20+ interview Q&As, whiteboard walkthroughs, resume bullet points (the full build transcript).
-- **[architecture_deep_dive.md](file:///c:/Users/Lenovo/Music/Projects/RAG_RBAC_Guardrails_Monitoring/architecture_deep_dive.md)**: Math formulas (RRF, Cosine, Ragas metrics), architecture flowcharts.
+- **[RBAC RAG Chatbot.md](../../RBAC%20RAG%20Chatbot.md)**: 20+ interview Q&As, whiteboard walkthroughs, resume bullet points (the full build transcript).
+- **[architecture_deep_dive.md](../../architecture_deep_dive.md)**: Math formulas (RRF, Cosine, Ragas metrics), architecture flowcharts.
 
 ---
 
 ## 6. Cloud Deployment & Benchmark Evaluation Reports
 
 Refer to companion deployment and evaluation guides in workspace:
-- **[AWS_DEPLOYMENT_GUIDE.md](file:///c:/Users/Lenovo/Music/Projects/RAG_RBAC_Guardrails_Monitoring/AWS_DEPLOYMENT_GUIDE.md)**: Production deployment on AWS (EC2 + Docker Compose + Nginx reverse proxy + Certbot SSL, plus ECR/ECS setup).
-- **[Dockerfile](file:///c:/Users/Lenovo/Music/Projects/RAG_RBAC_Guardrails_Monitoring/Dockerfile)** & **[docker-compose.yml](file:///c:/Users/Lenovo/Music/Projects/RAG_RBAC_Guardrails_Monitoring/docker-compose.yml)** & **[nginx.conf](file:///c:/Users/Lenovo/Music/Projects/RAG_RBAC_Guardrails_Monitoring/nginx.conf)**: Containerization assets for fast single-command local and server deployment.
-- **[evaluation_report.md](file:///c:/Users/Lenovo/Music/Projects/RAG_RBAC_Guardrails_Monitoring/evaluation_report.md)**: Baseline vs Hybrid+Re-ranked Ragas metrics report.
+- **[AWS_DEPLOYMENT_GUIDE.md](../../AWS_DEPLOYMENT_GUIDE.md)**: Production deployment on AWS (EC2 + Docker Compose + Nginx reverse proxy + Certbot SSL, plus ECR/ECS setup).
+- **[Dockerfile](../../Dockerfile)** & **[docker-compose.yml](../../docker-compose.yml)** & **[nginx.conf](../../nginx.conf)**: Containerization assets for fast single-command local and server deployment.
+- **[evaluation_report.md](../../evaluation_report.md)**: Baseline vs Hybrid+Re-ranked Ragas metrics report.
 

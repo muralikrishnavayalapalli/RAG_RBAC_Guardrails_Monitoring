@@ -2,7 +2,7 @@
 
 This document presents a measured comparison of the **Baseline RAG Architecture** (dense vector search only, top-3) against the **Upgraded Hybrid Search + Cross-Encoder Re-Ranked RAG Architecture** that the codebase now ships.
 
-Both pipelines are evaluated in the same run by [`app/evaluation/evaluate.py`](file:///c:/Users/Lenovo/Music/Projects/RAG_RBAC_Guardrails_Monitoring/app/evaluation/evaluate.py), so the comparison is reproducible rather than asserted.
+Both pipelines are evaluated in the same run by [`app/evaluation/evaluate.py`](../../app/evaluation/evaluate.py), so the comparison is reproducible rather than asserted.
 
 ---
 

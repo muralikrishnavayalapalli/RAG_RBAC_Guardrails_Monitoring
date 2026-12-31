@@ -169,7 +169,6 @@ def _safe_document_ids(docs: list) -> list:
     identifiers = []
     for doc in docs:
         try:
-            metadata = doc.metadata or {}
             identifiers.append(str(_document_id(doc))[:100])
         except Exception:
             # Trace collection must not fail retrieval when a document is malformed.

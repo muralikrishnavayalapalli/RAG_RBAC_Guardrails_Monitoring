@@ -127,7 +127,6 @@ def split_documents(all_docs: list):
     chunk_indexes = {}
     for chunk in chunks:
         full_text = next((doc.page_content for doc in all_docs if doc.metadata.get("document_id") == chunk.metadata.get("document_id") and doc.metadata.get("record_index") == chunk.metadata.get("record_index")), "")
-        headings = [line.strip().lstrip("#").strip() for line in full_text.splitlines() if line.strip().startswith("#")]
         heading = chunk.metadata.get("title")
         chunk_start = full_text.find(chunk.page_content[:80]) if chunk.page_content else 0
         prefix = full_text[:chunk_start] if chunk_start >= 0 else ""

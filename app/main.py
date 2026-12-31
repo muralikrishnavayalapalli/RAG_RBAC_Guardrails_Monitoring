@@ -5,7 +5,7 @@ import os
 import time
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -20,6 +20,7 @@ from app.auth.users import verify_credentials, get_user_role, create_access_toke
 from app.embeddings import get_embeddings
 from app.guardrails.guardrail import AIUnavailableError, check_input_guardrail
 from app.pipeline.rag_chain import generate_response_with_sources
+from app.utils import question_limit
 from app.utils.small_talk import get_small_talk_response
 from app.utils.audit_logger import log_audit_event
 from app.utils.request_trace import new_request_id, trace_event, get_request_traces
@@ -27,23 +28,17 @@ from app.utils.audit_reader import read_audit_events, summarize_events
 from app.utils.index_state import get_index_generation, open_index
 
 APP_ENV = os.getenv("APP_ENV", "development").strip().lower()
-_configured_origins = os.getenv("CORS_ALLOWED_ORIGINS", "").strip()
-if _configured_origins:
-    ALLOWED_ORIGINS = [origin.strip() for origin in _configured_origins.split(",") if origin.strip()]
-elif APP_ENV == "production":
-    raise RuntimeError("CORS_ALLOWED_ORIGINS must be configured in production.")
-else:
-    ALLOWED_ORIGINS = ["http://localhost:8501", "http://127.0.0.1:8501"]
-
-if APP_ENV == "production" and ("*" in ALLOWED_ORIGINS or not ALLOWED_ORIGINS):
-    raise RuntimeError("Production CORS origins must be explicit; wildcard origins are not allowed.")
+# The website calls the API from its own server, so browsers need no access by default.
+ALLOWED_ORIGINS = [item.strip() for item in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if item.strip()]
+if APP_ENV == "production" and "*" in ALLOWED_ORIGINS:
+    raise RuntimeError("CORS_ALLOWED_ORIGINS must name each website; * is not allowed in production.")
 if APP_ENV == "production" and not os.getenv("GROQ_API_KEY", "").strip():
     raise RuntimeError("GROQ_API_KEY must be configured in production.")
 
 app = FastAPI(
     title="Enterprise RBAC RAG API",
     description="Internal company RAG API with JWT authentication, hybrid retrieval and guarded responses.",
-    version="2.1.0",
+    version="3.0.0",
 )
 
 app.add_middleware(
@@ -233,8 +228,15 @@ def answer_steps(question: str, user: dict, action: str):
     yield result
 
 
+def get_asking_user(user=Depends(get_current_user)):
+    """The signed-in user, if there were not too many questions in the last minute."""
+    if not question_limit.allow(user["username"]):
+        raise HTTPException(status_code=429, detail="Too many questions. Please wait a minute and try again.")
+    return user
+
+
 @app.post("/api/v1/chat")
-def chat(request: ChatRequest, user=Depends(get_current_user)):
+def chat(request: ChatRequest, user=Depends(get_asking_user)):
     *_progress, result = answer_steps(request.question, user, "CHAT")
     if result["step"] == "failed":
         raise HTTPException(status_code=result["status"], detail=result["message"])
@@ -243,14 +245,15 @@ def chat(request: ChatRequest, user=Depends(get_current_user)):
     return {"response": result["response"], "sources": result["sources"], "role": user["role"]}
 
 
-@app.get("/api/v1/chat/stream")
-def chat_stream(question: Annotated[Question, Query()], user=Depends(get_current_user)):
+@app.post("/api/v1/chat/stream")
+def chat_stream(request: ChatRequest, user=Depends(get_asking_user)):
+    """POST, because a question in the web address would be saved in server logs."""
     def send(event: str, **data) -> str:
         return f"data: {json.dumps({'event': event, **data})}\n\n"
 
     def event_generator():
         yield send("metadata", role=user["role"])
-        for item in answer_steps(question, user, "STREAM"):
+        for item in answer_steps(request.question, user, "STREAM"):
             if item["step"] == "answer":
                 yield send("token", token=item["response"])
                 yield send("done", sources=item["sources"])

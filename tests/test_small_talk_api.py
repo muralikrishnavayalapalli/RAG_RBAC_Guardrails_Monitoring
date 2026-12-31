@@ -61,7 +61,7 @@ class SmallTalkAPITests(unittest.TestCase):
     @patch("app.main.check_input_guardrail")
     @patch("app.main.generate_response_with_sources")
     def test_stream_route_returns_fixed_greeting_and_real_sse_newlines(self, pipeline, guardrail):
-        response = self.client.get("/api/v1/chat/stream", params={"question": "hello there"})
+        response = self.client.post("/api/v1/chat/stream", json={"question": "hello there"})
         self.assertEqual(response.status_code, 200)
         events = response.text[:-2].split("\n\n")
         self.assertEqual(len(events), 4)

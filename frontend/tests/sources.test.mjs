@@ -18,6 +18,10 @@ test("shows a source that the API sends", () => {
   }]);
 });
 
+test("writes HR in capitals", () => {
+  assert.equal(readSources([{ ...example, department: "HR" }])[0].department, "HR");
+});
+
 test("does not repeat the title as the section", () => {
   assert.equal(readSources([{ ...example, section_heading: example.title }])[0].section, "");
 });

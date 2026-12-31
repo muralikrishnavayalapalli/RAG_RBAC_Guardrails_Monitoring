@@ -1,0 +1,16 @@
+# The API on Render (New > Blueprint). The website runs on Vercel, see DEPLOYMENT.md.
+services:
+  - type: web
+    name: knowledge-desk-api
+    runtime: docker
+    plan: free
+    healthCheckPath: /health/live
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DEMO_MODE
+        value: "true"
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: GROQ_API_KEY
+        sync: false

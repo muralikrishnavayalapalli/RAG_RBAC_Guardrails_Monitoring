@@ -1,3 +1,5 @@
+import { roleName } from "./roles.mjs";
+
 function text(value) {
   return typeof value === "string" ? value.trim() : "";
 }
@@ -15,13 +17,12 @@ export function readSources(sources) {
     .map((source, index) => {
       const fileName = text(source.file_name) || "Company document";
       const title = text(source.title) || fileName;
-      const department = text(source.department).toLowerCase();
       const section = text(source.section_heading);
       return {
         number: Number.isInteger(source.number) ? source.number : index + 1,
         title,
         fileName,
-        department: department.charAt(0).toUpperCase() + department.slice(1),
+        department: roleName(text(source.department)),
         section: section === title ? "" : section,
         date: text(source.document_date),
         passage: plainText(source.passage),

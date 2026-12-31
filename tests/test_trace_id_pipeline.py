@@ -105,7 +105,7 @@ class ApiRoutesUseRealPipelineTests(unittest.IsolatedAsyncioTestCase):
              patch("app.main.check_input_guardrail", return_value=None), \
              patch("app.main.generate_response_with_sources", wraps=rag_chain.generate_response_with_sources) as real_pipeline, \
              patch("app.main.log_audit_event"):
-            response = chat_stream("What is annual leave?", user=self.user)
+            response = chat_stream(ChatRequest(question="What is annual leave?"), user=self.user)
             events = []
             async for chunk in response.body_iterator:
                 text = chunk.decode() if isinstance(chunk, bytes) else chunk

@@ -1,8 +1,8 @@
 import "./globals.css";
 
 export const metadata = {
-  title: "Company Knowledge Assistant",
-  description: "Secure role-aware company knowledge assistant",
+  title: "Knowledge Desk",
+  description: "Ask about company documents. You see only what your role may read.",
 };
 
 export default function RootLayout({ children }) {

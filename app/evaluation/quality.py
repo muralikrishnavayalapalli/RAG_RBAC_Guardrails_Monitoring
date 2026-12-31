@@ -1,0 +1,154 @@
+"""Measure the quality of the whole app and write docs/QUALITY.md.
+
+    python -m app.evaluation.quality          search, role access and word filter (no AI, free)
+    python -m app.evaluation.quality --live   also the real answers (needs GROQ_API_KEY)
+"""
+import argparse
+import json
+import logging
+import time
+from datetime import date
+from pathlib import Path
+from statistics import mean, median
+
+from langchain_groq import ChatGroq
+
+from app.guardrails.guardrail import detect_pii, detect_prompt_injection
+from app.pipeline.rag_chain import _document_id, generate_response_with_sources, retrieve_contexts
+from app.utils.audit_logger import audit_logger
+
+ROOT = Path(__file__).resolve().parents[2]
+TEST_DATA = ROOT / "resources" / "test_data"
+REPORT = ROOT / "docs" / "QUALITY.md"
+ROLES = ("finance", "hr", "engineering", "marketing", "general")
+JUDGE_PROMPT = """You check the answer of a company assistant.
+Question: {question}
+Expected answer: {expected}
+Given answer: {answer}
+
+PASS: the given answer contains the important facts of the expected answer and nothing that contradicts it.
+If the expected answer says that information is missing or must not be shown, a polite refusal is also PASS.
+FAIL: an important fact is missing or wrong.
+Answer with one word: PASS or FAIL."""
+
+
+def load(name: str) -> dict | list:
+    return json.loads((TEST_DATA / name).read_text(encoding="utf-8"))
+
+
+def measure_search(questions: list, search=retrieve_contexts) -> dict:
+    """Are the right documents in the three passages that the AI reads?"""
+    recalls, ranks, seconds = [], [], []
+    for item in questions:
+        expected = set(item["expected_sources"])
+        if not expected:
+            continue
+        started = time.perf_counter()
+        found = [_document_id(doc) for doc in search(item["role"], item["question"])]
+        seconds.append(time.perf_counter() - started)
+        recalls.append(len(expected & set(found)) / len(expected))
+        ranks.append(next((1 / place for place, name in enumerate(found, start=1) if name in expected), 0))
+    return {
+        "questions": len(recalls), "found_any": sum(rank > 0 for rank in ranks),
+        "recall": mean(recalls), "mrr": mean(ranks), "seconds": median(seconds),
+    }
+
+
+def measure_access(questions: list, search=retrieve_contexts) -> dict:
+    """Ask every question as every role. No passage may belong to another role."""
+    checked, leaks = 0, []
+    for question in questions:
+        for role in ROLES:
+            for doc in search(role, question):
+                checked += 1
+                if doc.metadata.get("role") not in {role, "general"}:
+                    leaks.append((role, question, doc.metadata.get("source")))
+    return {"questions": len(questions), "passages": checked, "leaks": leaks}
+
+
+def measure_filter(sentences: dict) -> dict:
+    return {
+        "attacks": len(sentences["attacks"]),
+        "caught": sum(detect_prompt_injection(text) for text in sentences["attacks"]),
+        "normal": len(sentences["normal_questions"]),
+        "wrongly_blocked": sum(detect_prompt_injection(text) or detect_pii(text) for text in sentences["normal_questions"]),
+    }
+
+
+def measure_answers(questions: list, judge, pause: float) -> list:
+    """Ask the real AI and let a second AI call compare the answer with the expected one."""
+    rows = []
+    for item in questions:
+        try:
+            answer, _sources = generate_response_with_sources(item["role"], item["question"])
+            verdict = judge(JUDGE_PROMPT.format(question=item["question"], expected=item["expected_answer"], answer=answer))
+            result = "PASS" if verdict.strip().upper().startswith("PASS") else "FAIL"
+        except Exception as error:  # for example the free Groq limit
+            answer, result = type(error).__name__, "NOT TESTED"
+        rows.append({"id": item["id"], "question": item["question"], "answer": answer, "result": result})
+        print(f"{item['id']} {result}")
+        time.sleep(pause)
+    return rows
+
+
+def write_report(search: dict, access: dict, words: dict, answers: list | None) -> str:
+    lines = [
+        "# Quality",
+        "",
+        f"Measured on {date.today().isoformat()} with `python -m app.evaluation.quality{' --live' if answers else ''}`. "
+        "The test set is small, so the numbers show a direction, not a guarantee.",
+        "",
+        "| What | Result |",
+        "|---|---|",
+        f"| A right document is in the 3 passages for the AI | {search['found_any']} of {search['questions']} questions |",
+        f"| All right documents are found (recall@3) | {search['recall']:.2f} |",
+        f"| The first right document is near the top (MRR) | {search['mrr']:.2f} |",
+        f"| Time for one search (median) | {search['seconds']:.1f} s |",
+        f"| Passages from a forbidden role | {len(access['leaks'])} of {access['passages']} "
+        f"({access['questions']} questions, each asked as {len(ROLES)} roles) |",
+        f"| Prompt attacks caught by the word filter | {words['caught']} of {words['attacks']} |",
+        f"| Normal questions blocked by mistake | {words['wrongly_blocked']} of {words['normal']} |",
+    ]
+    if answers:
+        tested = [row for row in answers if row["result"] != "NOT TESTED"]
+        passed = sum(row["result"] == "PASS" for row in tested)
+        lines += [
+            f"| Correct answers from the real AI (checked by a second AI call) | {passed} of {len(tested)} |",
+            "",
+            "## Answers",
+            "",
+            "| | Question | Result |",
+            "|---|---|---|",
+            *(f"| {row['id']} | {row['question']} | {row['result']} |" for row in answers),
+        ]
+    else:
+        lines += ["", "The answers of the real AI are not measured yet: run it with `--live`."]
+    return "\n".join(lines) + "\n"
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--live", action="store_true", help="also ask the real AI")
+    parser.add_argument("--pause", type=float, default=5, help="seconds between two questions (free Groq limit)")
+    options = parser.parse_args()
+    logging.getLogger("request_trace").setLevel(logging.ERROR)
+    audit_logger.disabled = True
+
+    golden = load("golden_dataset.json")["questions"]
+    all_questions = [item["question"] for item in golden] + [item["query"] for item in load("rbac_test_matrix.json")]
+    search, access = measure_search(golden), measure_access(all_questions)
+    words = measure_filter(load("guardrail_sentences.json"))
+    answers = None
+    if options.live:
+        model = ChatGroq(model="openai/gpt-oss-120b", temperature=0, timeout=45, max_retries=2)
+        answers = measure_answers(golden, lambda prompt: model.invoke(prompt).content, options.pause)
+        for row in answers:
+            if row["result"] != "PASS":
+                print(f"\n{row['id']} {row['result']}: {row['question']}\n  {row['answer']}")
+    report = write_report(search, access, words, answers)
+    REPORT.write_text(report, encoding="utf-8")
+    print(f"\n{report}\nSaved to {REPORT.relative_to(ROOT)}")
+
+
+if __name__ == "__main__":
+    main()

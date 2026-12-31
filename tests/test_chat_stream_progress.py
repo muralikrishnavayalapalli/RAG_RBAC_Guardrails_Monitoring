@@ -2,7 +2,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from app.main import chat_stream
+from app.main import ChatRequest, chat_stream
 
 
 def event(chunk):
@@ -34,7 +34,7 @@ class StreamProgressTests(unittest.IsolatedAsyncioTestCase):
              patch("app.main.check_input_guardrail", side_effect=guardrail), \
              patch("app.main.generate_response_with_sources", side_effect=pipeline), \
              patch("app.main.log_audit_event") as audit:
-            response = chat_stream("q", user=self.user)
+            response = chat_stream(ChatRequest(question="q"), user=self.user)
             iterator = response.body_iterator
             self.assertEqual(event(await anext(iterator))["event"], "metadata")
             self.assertEqual(event(await anext(iterator))["event"], "checking")
@@ -58,7 +58,7 @@ class StreamProgressTests(unittest.IsolatedAsyncioTestCase):
              patch("app.main.check_input_guardrail", return_value=refusal), \
              patch("app.main.generate_response_with_sources") as pipeline, \
              patch("app.main.log_audit_event") as audit:
-            events = await collect(chat_stream("blocked", user=self.user))
+            events = await collect(chat_stream(ChatRequest(question="blocked"), user=self.user))
         self.assertEqual([x["event"] for x in events], ["metadata", "checking", "error"])
         self.assertEqual(events[-1]["message"], refusal)
         pipeline.assert_not_called()
@@ -72,7 +72,7 @@ class StreamProgressTests(unittest.IsolatedAsyncioTestCase):
              patch("app.main.check_input_guardrail", return_value=None), \
              patch("app.main.generate_response_with_sources", side_effect=RuntimeError(secret)), \
              patch("app.main.log_audit_event") as audit:
-            events = await collect(chat_stream("q", user=self.user))
+            events = await collect(chat_stream(ChatRequest(question="q"), user=self.user))
         self.assertEqual([x["event"] for x in events], ["metadata", "checking", "processing", "error"])
         self.assertEqual(events[-1]["message"], "Request could not be completed.")
         self.assertNotIn(secret, json.dumps(events))
@@ -87,7 +87,7 @@ class StreamProgressTests(unittest.IsolatedAsyncioTestCase):
              patch("app.main.check_input_guardrail", side_effect=RuntimeError(secret)), \
              patch("app.main.generate_response_with_sources") as pipeline, \
              patch("app.main.log_audit_event") as audit:
-            events = await collect(chat_stream("q", user=self.user))
+            events = await collect(chat_stream(ChatRequest(question="q"), user=self.user))
         self.assertEqual([x["event"] for x in events], ["metadata", "checking", "error"])
         self.assertEqual(events[-1]["message"], "Request could not be completed.")
         self.assertNotIn(secret, json.dumps(events))

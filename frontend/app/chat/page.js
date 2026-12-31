@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { clearChats, loadChat, saveChat } from "../../lib/chat-history.mjs";
+import { roleName } from "../../lib/roles.mjs";
 import { readSources } from "../../lib/sources.mjs";
 
 const NO_INFORMATION = "I'm sorry, I don't have that information in our records.";
@@ -39,7 +41,6 @@ export default function ChatPage() {
   const submittingRef = useRef(false);
   const bottomRef = useRef(null);
   const inputRef = useRef(null);
-  const [expandedSources, setExpandedSources] = useState({});
   const [session, setSession] = useState(null);
   const [sessionLoading, setSessionLoading] = useState(true);
   const [question, setQuestion] = useState("");
@@ -59,7 +60,10 @@ export default function ChatPage() {
           router.replace("/login");
           return;
         }
-        if (mounted) setSession(data);
+        if (mounted) {
+          setMessages(loadChat(data.username, window.sessionStorage));
+          setSession(data);
+        }
       })
       .catch(() => {
         if (mounted) setPageError("Unable to check your session. Refresh the page or sign in again.");
@@ -74,11 +78,18 @@ export default function ChatPage() {
   }, [router]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    if (session) saveChat(session.username, messages, window.sessionStorage);
+  }, [session, messages]);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ block: "end" });
   }, [messages, streamState]);
 
   const logout = useCallback(async () => {
     abortRef.current?.abort();
+    setSessionLoading(true);
+    setSession(null); // without a user, nothing is saved again
+    clearChats(window.sessionStorage);
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     router.replace("/login");
     router.refresh();
@@ -105,11 +116,10 @@ export default function ChatPage() {
     );
 
     try {
-      const params = new URLSearchParams({ question: text });
-      const response = await fetch(`/api/chat/stream?${params.toString()}`, {
-        method: "GET",
-        headers: { Accept: "text/event-stream" },
-        cache: "no-store",
+      const response = await fetch("/api/chat/stream", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question: text }),
         signal: controller.signal,
       });
 
@@ -260,7 +270,7 @@ export default function ChatPage() {
         )}
         <div className="mt-auto border-t border-border pt-3">
           <p className="px-3 text-sm font-medium">{session?.username}</p>
-          <p className="px-3 pb-2 text-xs capitalize text-muted">{session?.role} role</p>
+          <p className="px-3 pb-2 text-xs text-muted">{roleName(session?.role)} role</p>
           <button type="button" onClick={logout} className={navButton}>Sign out</button>
         </div>
       </aside>

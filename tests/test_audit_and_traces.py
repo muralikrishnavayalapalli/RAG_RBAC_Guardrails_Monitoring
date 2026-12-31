@@ -9,9 +9,9 @@ from langchain_core.documents import Document
 from langchain_core.runnables import RunnableLambda
 
 from app.auth import login_lock
-from app.main import app, chat_stream, get_current_user
+from app.main import ChatRequest, app, chat_stream, get_current_user
 from app.pipeline import rag_chain
-from app.utils import request_trace
+from app.utils import question_limit, request_trace
 from app.utils.audit_reader import summarize_events
 
 CHAT = "/api/v1/chat"
@@ -31,7 +31,7 @@ class LogCase(unittest.TestCase):
         self.addCleanup(app.dependency_overrides.clear)
         with request_trace._TRACE_LOCK:
             request_trace._REQUEST_TRACES.clear()
-        for clear in (rag_chain.clear_answer_cache, login_lock.clear):
+        for clear in (rag_chain.clear_answer_cache, login_lock.clear, question_limit.clear):
             clear()
             self.addCleanup(clear)
         self.client = TestClient(app, raise_server_exceptions=False)
@@ -44,7 +44,7 @@ class LogCase(unittest.TestCase):
         """Ask in both routes; return (action, response, audit events, trace) for each."""
         for action, ask in (
             ("CHAT", lambda: self.client.post(CHAT, json={"question": question})),
-            ("STREAM", lambda: self.client.get(STREAM, params={"question": question})),
+            ("STREAM", lambda: self.client.post(STREAM, json={"question": question})),
         ):
             self.events.clear()
             rag_chain.clear_answer_cache()
@@ -97,7 +97,7 @@ class ChatRecordTests(LogCase):
         self.answer_with(lambda _: "Monthly [1].")
 
         async def read_until_the_answer():
-            stream = chat_stream("How is Isha paid?", user={"username": "bob", "role": "hr"}).body_iterator
+            stream = chat_stream(ChatRequest(question="How is Isha paid?"), user={"username": "bob", "role": "hr"}).body_iterator
             async for part in stream:
                 if '"token"' in part:
                     break

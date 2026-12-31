@@ -47,13 +47,9 @@ class AdminTraceRouteTests(unittest.TestCase):
         self.assertEqual(response.status_code, 403)
         self.assertNotIn("not-in-response", response.text)
 
-    def tearDown(self):
-        app.dependency_overrides.clear()
-
-
     def test_streaming_endpoint_trace_includes_role_and_small_talk_completion(self):
         app.dependency_overrides[get_current_user] = lambda: {"username": "private-user", "role": "finance"}
-        response = self.client.get("/api/v1/chat/stream", params={"question": "bye"})
+        response = self.client.post("/api/v1/chat/stream", json={"question": "bye"})
         self.assertEqual(response.status_code, 200)
         record = request_trace.get_request_traces()[0]
         self.assertEqual(record["role"], "finance")
@@ -64,7 +60,7 @@ class AdminTraceRouteTests(unittest.TestCase):
     def test_streaming_endpoint_total_ms_is_wall_clock_duration(self):
         app.dependency_overrides[get_current_user] = lambda: {"username": "private-user", "role": "hr"}
         with patch("app.main.check_input_guardrail", return_value=None), patch("app.pipeline.rag_chain._cache_lookup_entry", return_value={"answer": "answer", "sources": []}), patch("app.main.log_audit_event"):
-            response = self.client.get("/api/v1/chat/stream", params={"question": "What is the leave policy?"})
+            response = self.client.post("/api/v1/chat/stream", json={"question": "What is the leave policy?"})
         self.assertEqual(response.status_code, 200)
         record = request_trace.get_request_traces()[0]
         self.assertEqual(record["role"], "hr")
@@ -74,29 +70,7 @@ class AdminTraceRouteTests(unittest.TestCase):
 
     def tearDown(self):
         app.dependency_overrides.clear()
+
+
 if __name__ == "__main__":
     unittest.main()
-
-    def test_streaming_endpoint_trace_includes_role_and_small_talk_completion(self):
-        app.dependency_overrides[get_current_user] = lambda: {"username": "private-user", "role": "finance"}
-        response = self.client.get("/api/v1/chat/stream", params={"question": "bye"})
-        self.assertEqual(response.status_code, 200)
-        record = request_trace.get_request_traces()[0]
-        self.assertEqual(record["role"], "finance")
-        self.assertEqual(record["status"], "completed")
-        self.assertEqual(record["steps"][-1]["decision"], "small_talk_completed")
-        self.assertNotIn("private-user", str(record))
-
-    def test_streaming_endpoint_total_ms_is_wall_clock_duration(self):
-        app.dependency_overrides[get_current_user] = lambda: {"username": "private-user", "role": "hr"}
-        with patch("app.main.check_input_guardrail", return_value=None), patch("app.main.generate_response_with_sources", return_value=("answer", [])), patch("app.main.log_audit_event"):
-            response = self.client.get("/api/v1/chat/stream", params={"question": "What is the leave policy?"})
-        self.assertEqual(response.status_code, 200)
-        record = request_trace.get_request_traces()[0]
-        self.assertEqual(record["role"], "hr")
-        self.assertEqual(record["status"], "completed")
-        self.assertGreater(record["total_ms"], 0)
-        self.assertGreaterEqual(record["total_ms"], sum(step["elapsed_ms"] for step in record["steps"]))
-
-    def tearDown(self):
-        app.dependency_overrides.clear()

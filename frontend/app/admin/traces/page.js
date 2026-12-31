@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { clearChats } from "../../../lib/chat-history.mjs";
 
 function formatTime(value) {
   return Number.isFinite(Number(value)) ? `${Number(value).toFixed(2)} ms` : "—";
@@ -78,6 +79,7 @@ export default function TracesPage() {
   const selected = traces.find((trace) => trace.request_id === selectedId) || null;
 
   async function logout() {
+    clearChats(window.sessionStorage);
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     router.replace("/login");
     router.refresh();

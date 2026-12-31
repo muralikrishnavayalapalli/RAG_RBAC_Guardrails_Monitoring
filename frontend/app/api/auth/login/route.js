@@ -1,64 +1,19 @@
 import { NextResponse } from "next/server";
+import { callApi, saveSession } from "../../../../lib/session";
 
-export const runtime = "nodejs";
-
-const COOKIE_NAME = "rag_session";
-const MAX_AGE_SECONDS = 60 * 60;
+export const maxDuration = 60; // a free API server needs up to a minute to wake up
 
 export async function POST(request) {
-  let credentials;
-
-  try {
-    credentials = await request.json();
-  } catch {
-    return NextResponse.json({ detail: "Invalid JSON request body" }, { status: 400 });
+  const { username, password } = await request.json().catch(() => ({}));
+  if (!username || !password) {
+    return NextResponse.json({ detail: "Please enter your username and password." }, { status: 400 });
   }
-
-  if (!credentials?.username || !credentials?.password) {
-    return NextResponse.json({ detail: "Username and password are required" }, { status: 400 });
+  const upstream = await callApi("/api/v1/auth/login", { method: "POST", body: JSON.stringify({ username, password }) });
+  const data = await upstream?.json().catch(() => null);
+  if (!data || (upstream.ok && !data.access_token)) {
+    return NextResponse.json({ detail: "The server cannot be reached. Please try again in a minute." }, { status: 502 });
   }
-
-  const apiBase = process.env.RAG_API_BASE_URL || "http://127.0.0.1:8000";
-
-  try {
-    const upstream = await fetch(new URL("/api/v1/auth/login", apiBase), {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({
-        username: credentials.username,
-        password: credentials.password,
-      }),
-      cache: "no-store",
-    });
-
-    const data = await upstream.json().catch(() => ({}));
-
-    if (!upstream.ok) {
-      return NextResponse.json(
-        { detail: data.detail || "Sign in failed" },
-        { status: upstream.status },
-      );
-    }
-
-    if (!data.access_token || !data.username || !data.role || data.token_type?.toLowerCase() !== "bearer") {
-      return NextResponse.json({ detail: "Unexpected authentication response from API" }, { status: 502 });
-    }
-
-    const response = NextResponse.json({ username: data.username, role: data.role });
-    response.cookies.set(COOKIE_NAME, JSON.stringify({
-      access_token: data.access_token,
-      username: data.username,
-      role: data.role,
-    }), {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production" || process.env.AUTH_COOKIE_SECURE === "true",
-      sameSite: "lax",
-      path: "/",
-      maxAge: MAX_AGE_SECONDS,
-    });
-
-    return response;
-  } catch {
-    return NextResponse.json({ detail: "Authentication service is unavailable" }, { status: 502 });
-  }
+  if (!upstream.ok) return NextResponse.json({ detail: data.detail || "Sign in failed." }, { status: upstream.status });
+  const { access_token, role } = data;
+  return saveSession(NextResponse.json({ username: data.username, role }), { access_token, username: data.username, role });
 }

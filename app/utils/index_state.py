@@ -7,10 +7,12 @@ when this pointer is atomically replaced.
 import json
 import os
 from pathlib import Path
+from threading import Lock
 from uuid import uuid4
 
 GENERATION_FILENAME = ".index_generation"
 DEFAULT_COLLECTION_NAME = "langchain"
+_open_lock = Lock()
 
 
 def _read_index_state(persist_directory: str = "./chroma_db") -> dict:
@@ -57,12 +59,13 @@ def open_index(persist_directory: str = "./chroma_db", embedding_function=None):
 
     if not (Path(persist_directory) / GENERATION_FILENAME).is_file():
         raise RuntimeError("There is no search index. Run: python -m app.ingestion.ingest")
-    return Chroma(
-        collection_name=get_active_collection_name(persist_directory),
-        persist_directory=persist_directory,
-        embedding_function=embedding_function,
-        create_collection_if_not_exists=False,
-    )
+    with _open_lock:  # Chroma fails if the first two requests open it at the same moment
+        return Chroma(
+            collection_name=get_active_collection_name(persist_directory),
+            persist_directory=persist_directory,
+            embedding_function=embedding_function,
+            create_collection_if_not_exists=False,
+        )
 
 
 def write_index_generation(

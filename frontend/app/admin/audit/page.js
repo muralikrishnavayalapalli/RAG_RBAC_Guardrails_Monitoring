@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { clearChats } from "../../../lib/chat-history.mjs";
 
 function CountList({ title, values }) {
   const entries = Object.entries(values || {}).sort((a, b) => b[1] - a[1]);
@@ -100,6 +101,7 @@ export default function AuditPage() {
   }, [router]);
 
   async function logout() {
+    clearChats(window.sessionStorage);
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     router.replace("/login");
     router.refresh();

@@ -1,4 +1,3 @@
-import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import Mock
@@ -7,16 +6,16 @@ import numpy as np
 
 from app.embeddings.local_embeddings import (
     QUERY_EMBEDDING_CACHE_MAX_SIZE,
-    LocalSentenceTransformerEmbeddings,
+    LocalEmbeddings,
 )
 
 
 class QueryEmbeddingCacheTests(unittest.TestCase):
     def make_embeddings(self, model_path=None):
-        embeddings = LocalSentenceTransformerEmbeddings(model_path=model_path)
+        embeddings = LocalEmbeddings(model_path=model_path)
         model = Mock()
         model.encode.return_value = np.array([[0.1, 0.2, 0.3]])
-        model.get_sentence_embedding_dimension.return_value = 3
+        model.dimension = 3
         embeddings._model = model
         return embeddings, model
 
