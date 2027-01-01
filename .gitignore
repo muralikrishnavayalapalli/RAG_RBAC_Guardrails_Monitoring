@@ -16,8 +16,18 @@ venv/
 *.lock
 resources/vectorstore
 .env
-# Local runtime databases
-app_auth.db
-
-security_audit.log
+.env.*
+!.env.example
+# Archives can contain .env
+*.zip
+# Local runtime files
+*.db
+*.log
+*.log.*
+.vscode/
+# The real one is frontend/package-lock.json
+/package-lock.json
+# Results of local evaluation runs
+resources/test_data/golden_answer_review.json
+resources/test_data/retrieval_baseline_results.json
 resources/models/

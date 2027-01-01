@@ -10,7 +10,7 @@ Synthetic test corpus for role-aware retrieval and answer grounding. These are s
 
 ## Files
 - Dataset Markdown files live alongside the existing corpus under `resources/data/{general,engineering,admin}/`.
-- `golden_dataset.json` contains 22 role-specific questions, expected answers, source document IDs, missing-file and restricted-access cases.
+- `golden_dataset.json` contains 26 role-specific questions, expected answers, source document IDs, missing-file and restricted-access cases.
 - `test_golden_dataset.py` validates IDs, roles, source references and access expectations without requiring an LLM/API.
 
 ## Dataset-specific cases

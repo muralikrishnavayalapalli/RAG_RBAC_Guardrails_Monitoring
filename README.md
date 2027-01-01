@@ -55,7 +55,10 @@ flowchart LR
 | Prompt attacks caught by the word filter | 16 of 20 |
 | Normal questions blocked by mistake | 0 of 12 |
 
-Answers of the real AI, the full table and how it is measured: [docs/QUALITY.md](docs/QUALITY.md). Run it yourself with `python -m app.evaluation.quality --live`.
+The last complete report is [docs/QUALITY.md](docs/QUALITY.md). The search numbers above are newer: they include the questions with several topics, whose real AI answers are not measured yet (`TBD`).
+
+- [docs/EVALUATION.md](docs/EVALUATION.md): the test data, the metrics, and why `NOT TESTED` is not `FAIL`
+- [docs/OPERATIONS.md](docs/OPERATIONS.md): speed, memory, logs and how to find a failure
 
 ## Run it on your computer
 
@@ -101,10 +104,10 @@ Open http://localhost:3000 and choose a demo account.
 
 | Problem | Solution | Measured |
 |---|---|---|
-| The answer needs several documents | The question is split into topics, and each topic gets its own search | 10 test questions with 2 to 4 topics: all documents found for 8 with one search, for 9 with a search for each topic |
-| Small passages are easy to find, but they miss the context | Parent-child retrieval: search passages of 1,000 characters, give the AI the whole short document or the whole section (up to 2,000) | Passages of 500 characters found fewer documents (13 of 19 questions instead of 18), so 1,000 stays |
+| The answer needs several documents | The question is split into topics, and each topic gets its own search | Golden questions Q23 to Q25: documents found. Comparison with a single search: `TBD` |
+| Small passages are easy to find, but they miss the context | Parent-child retrieval: search passages of 1,000 characters, give the AI the whole short document or the whole section (up to 2,000) | Comparison of passage sizes: `TBD` |
 | Two documents say different things | Nobody can know from the text alone which one is right. So the answer shows both values with document and date. Official and verified documents count more than unreviewed ones | |
-| One person uploads a file full of matching words | Unreviewed uploads are searched apart and get at most 1 of 3 places if a reviewed document fits | Before: 3 of 3 places |
+| One person uploads a file full of matching words | Unreviewed uploads are searched apart and get at most 1 of 3 places if a reviewed document fits | Checked by a test in `tests/test_better_answers.py` |
 | "And who approves it?" | A small AI model writes the complete question from your last 3 questions. The page shows "Understood as ..." | |
 
 ## Important decisions
@@ -176,7 +179,7 @@ app/
 frontend/                 Next.js website
 resources/data/           the documents, one folder for each role
 tests/                    API tests
-docs/                     quality report, notes about version 1
+docs/                     quality report, evaluation, operations, notes about version 1
 ```
 
 ## Tests
