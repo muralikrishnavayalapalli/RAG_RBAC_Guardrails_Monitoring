@@ -28,7 +28,7 @@
 - Its disk is temporary: users and the audit log start new after each restart. That is fine for a demo.
 - Uploads are deleted after one hour, because everybody can sign in. Delete a bad one earlier with the Admin account.
 - Everybody can use the demo accounts, so never put real documents into a public demo.
-- If Render reports too little memory, set `USE_RERANKER=false`.
+- If Render reports too little memory, set `USE_RERANKER=false`. More about memory and failures: [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
 ## Docker on your own computer or server
 

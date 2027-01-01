@@ -13,7 +13,7 @@ function StatusLabel({ status }) {
   const error = normalized === "error";
   const refused = normalized === "refused";
   return (
-    <span className={`inline-flex rounded-md px-2 py-1 text-xs font-medium ${error ? "bg-error/5 text-error" : refused ? "bg-canvas text-muted" : "bg-userBubble text-accent"}`}>
+    <span className={`inline-flex rounded-md px-2 py-1 text-xs font-medium ${error ? "bg-error/5 text-error" : refused ? "bg-canvas text-muted" : "bg-soft text-accent"}`}>
       {normalized}
     </span>
   );
@@ -146,7 +146,7 @@ export default function TracesPage() {
                     </thead>
                     <tbody>
                       {traces.map((trace) => (
-                        <tr key={trace.request_id} className={`border-t border-border ${selectedId === trace.request_id ? "bg-userBubble" : "hover:bg-canvas"}`}>
+                        <tr key={trace.request_id} className={`border-t border-border ${selectedId === trace.request_id ? "bg-soft" : "hover:bg-canvas"}`}>
                           <td className="px-4 py-3">
                             <button className="text-left text-accent underline-offset-2 hover:underline" onClick={() => setSelectedId(selectedId === trace.request_id ? null : trace.request_id)}>
                               {trace.timestamp ? new Date(trace.timestamp).toLocaleString() : "—"}
