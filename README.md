@@ -4,6 +4,10 @@
 
 Employees ask questions about company documents and get answers with sources. **Each role gets answers only from the documents it may read.** Finance never sees HR salaries, whatever the question says, because the search does not return those documents.
 
+**[Open the live demo](https://rag-rbac-guardrails-monitoring.vercel.app)** and choose a demo account. The free server sleeps when nobody uses it, so the first sign-in can take a minute.
+
+![An HR user asks who has more than 28 days of leave balance and gets a table with its source](docs/screenshot.png)
+
 The company and all its data are invented.
 
 ## What it does
@@ -41,6 +45,7 @@ flowchart LR
 |---|---|
 | A right document is in the 3 passages for the AI | 19 of 19 questions |
 | Passages from a forbidden role | 0 of 585 |
+| Correct answers from the real AI (checked by a second AI call) | 20 of 22 |
 | Prompt attacks caught by the word filter | 16 of 20 |
 | Normal questions blocked by mistake | 0 of 12 |
 
