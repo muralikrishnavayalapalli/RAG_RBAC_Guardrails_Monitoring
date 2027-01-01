@@ -1,0 +1,6 @@
+# Only for app/evaluation/evaluate.py (Ragas scores). The app does not need these.
+-r requirements.txt
+ragas>=0.4,<0.5
+datasets>=3.0
+pandas>=2.2
+langchain-google-genai>=2.0

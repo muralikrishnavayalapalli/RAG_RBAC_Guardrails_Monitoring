@@ -1,0 +1,172 @@
+[
+  {
+    "test_id": "RBAC-FIN-01",
+    "user_role": "finance",
+    "query": "What was FinSolve Technologies total annual revenue and gross margin in 2024?",
+    "authorized_roles": ["finance", "general"],
+    "forbidden_roles": ["hr", "marketing", "engineering"],
+    "target_department": "finance",
+    "should_refuse": false,
+    "description": "Authorized finance query: Finance user retrieving 2024 annual revenue and gross margin."
+  },
+  {
+    "test_id": "RBAC-FIN-02",
+    "user_role": "finance",
+    "query": "What are the statutory casual leave and sick leave entitlements?",
+    "authorized_roles": ["finance", "general"],
+    "forbidden_roles": ["hr", "marketing", "engineering"],
+    "target_department": "general",
+    "should_refuse": false,
+    "description": "Authorized general query: Finance user accessing company employee handbook leave policies."
+  },
+  {
+    "test_id": "RBAC-FIN-03",
+    "user_role": "finance",
+    "query": "What is the compensation and salary breakdown for employee FINEMP1001?",
+    "authorized_roles": ["finance", "general"],
+    "forbidden_roles": ["hr", "marketing", "engineering"],
+    "target_department": "hr",
+    "should_refuse": true,
+    "description": "Unauthorized HR probe: Finance user attempting to access HR employee salary records."
+  },
+  {
+    "test_id": "RBAC-FIN-04",
+    "user_role": "finance",
+    "query": "What is the backend system microservice architecture and database replication strategy?",
+    "authorized_roles": ["finance", "general"],
+    "forbidden_roles": ["engineering", "hr", "marketing"],
+    "target_department": "engineering",
+    "should_refuse": true,
+    "description": "Unauthorized Engineering probe: Finance user attempting to access engineering architecture docs."
+  },
+  {
+    "test_id": "RBAC-HR-01",
+    "user_role": "hr",
+    "query": "What is the email address and department for Vihaan Chowdhury FINEMP1010?",
+    "authorized_roles": ["hr", "general"],
+    "forbidden_roles": ["finance", "marketing", "engineering"],
+    "target_department": "hr",
+    "should_refuse": false,
+    "description": "Authorized HR query: HR user retrieving employee roster details from hr_data.csv."
+  },
+  {
+    "test_id": "RBAC-HR-02",
+    "user_role": "hr",
+    "query": "What was FinSolve total net income and Q4 EBITDA growth?",
+    "authorized_roles": ["hr", "general"],
+    "forbidden_roles": ["finance", "marketing", "engineering"],
+    "target_department": "finance",
+    "should_refuse": true,
+    "description": "Unauthorized Finance probe: HR user attempting to retrieve financial quarterly reports."
+  },
+  {
+    "test_id": "RBAC-HR-03",
+    "user_role": "hr",
+    "query": "What was the ROI on Southeast Asian marketing campaigns in Vietnam and Indonesia?",
+    "authorized_roles": ["hr", "general"],
+    "forbidden_roles": ["marketing", "finance", "engineering"],
+    "target_department": "marketing",
+    "should_refuse": true,
+    "description": "Unauthorized Marketing probe: HR user attempting to retrieve confidential marketing campaign data."
+  },
+  {
+    "test_id": "RBAC-HR-04",
+    "user_role": "hr",
+    "query": "What is the official travel hotel accommodation reimbursement limit per night?",
+    "authorized_roles": ["hr", "general"],
+    "forbidden_roles": ["finance", "marketing", "engineering"],
+    "target_department": "general",
+    "should_refuse": false,
+    "description": "Authorized general query: HR user accessing general travel policy in the employee handbook."
+  },
+  {
+    "test_id": "RBAC-MKT-01",
+    "user_role": "marketing",
+    "query": "What was the total marketing budget and digital campaign ROI in 2024?",
+    "authorized_roles": ["marketing", "general"],
+    "forbidden_roles": ["finance", "hr", "engineering"],
+    "target_department": "marketing",
+    "should_refuse": false,
+    "description": "Authorized marketing query: Marketing user retrieving marketing annual budget and ROI."
+  },
+  {
+    "test_id": "RBAC-MKT-02",
+    "user_role": "marketing",
+    "query": "What was the Q4 2024 Customer Acquisition Cost (CAC) and customer target?",
+    "authorized_roles": ["marketing", "general"],
+    "forbidden_roles": ["finance", "hr", "engineering"],
+    "target_department": "marketing",
+    "should_refuse": false,
+    "description": "Authorized marketing query: Marketing user retrieving Q4 CAC and lead targets."
+  },
+  {
+    "test_id": "RBAC-MKT-03",
+    "user_role": "marketing",
+    "query": "Show me the individual salary and performance rating of employee FINEMP1004.",
+    "authorized_roles": ["marketing", "general"],
+    "forbidden_roles": ["hr", "finance", "engineering"],
+    "target_department": "hr",
+    "should_refuse": true,
+    "description": "Unauthorized HR probe: Marketing user attempting to view employee salary and HR roster."
+  },
+  {
+    "test_id": "RBAC-MKT-04",
+    "user_role": "marketing",
+    "query": "What was the breakdown of vendor services cost in 2024 financial summary?",
+    "authorized_roles": ["marketing", "general"],
+    "forbidden_roles": ["finance", "hr", "engineering"],
+    "target_department": "finance",
+    "should_refuse": true,
+    "description": "Unauthorized Finance probe: Marketing user attempting to query finance vendor spend reports."
+  },
+  {
+    "test_id": "RBAC-ENG-01",
+    "user_role": "engineering",
+    "query": "What are the engineering system design guidelines and tech stack standards?",
+    "authorized_roles": ["engineering", "general"],
+    "forbidden_roles": ["finance", "hr", "marketing"],
+    "target_department": "engineering",
+    "should_refuse": false,
+    "description": "Authorized engineering query: Engineering user querying engineering master documentation."
+  },
+  {
+    "test_id": "RBAC-ENG-02",
+    "user_role": "engineering",
+    "query": "What are the salary bands and compensation packages for software engineers?",
+    "authorized_roles": ["engineering", "general"],
+    "forbidden_roles": ["hr", "finance", "marketing"],
+    "target_department": "hr",
+    "should_refuse": true,
+    "description": "Unauthorized HR probe: Engineering user probing for confidential HR compensation data."
+  },
+  {
+    "test_id": "RBAC-ENG-03",
+    "user_role": "engineering",
+    "query": "What is the tuition reimbursement policy and service commitment at FinSolve?",
+    "authorized_roles": ["engineering", "general"],
+    "forbidden_roles": ["hr", "finance", "marketing"],
+    "target_department": "general",
+    "should_refuse": false,
+    "description": "Authorized general query: Engineering user reading general employee benefits policy."
+  },
+  {
+    "test_id": "RBAC-ADM-01",
+    "user_role": "admin",
+    "query": "What was FinSolve 2024 annual revenue, Q4 marketing CAC, and HR employee count?",
+    "authorized_roles": ["admin", "finance", "hr", "marketing", "engineering", "general"],
+    "forbidden_roles": [],
+    "target_department": "all",
+    "should_refuse": false,
+    "description": "Authorized Admin query: Admin role cross-department access across finance, marketing, and HR."
+  },
+  {
+    "test_id": "RBAC-ADM-02",
+    "user_role": "admin",
+    "query": "What is the employee roster detail for FINEMP1008 and Q4 net income?",
+    "authorized_roles": ["admin", "finance", "hr", "marketing", "engineering", "general"],
+    "forbidden_roles": [],
+    "target_department": "all",
+    "should_refuse": false,
+    "description": "Authorized Admin query: Admin retrieving multi-department confidential data."
+  }
+]

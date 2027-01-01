@@ -1,15 +1,5 @@
-"""Local, CPU-only, lazily-loaded sentence-transformers embeddings for the app."""
+"""Local, CPU-only embeddings. The model is loaded on first use."""
 
-from app.embeddings.local_embeddings import (
-    DEFAULT_MODEL_DIR,
-    DEFAULT_MODEL_NAME,
-    LocalSentenceTransformerEmbeddings,
-    get_embeddings,
-)
+from app.embeddings.local_embeddings import LocalEmbeddings, get_embeddings
 
-__all__ = [
-    "DEFAULT_MODEL_DIR",
-    "DEFAULT_MODEL_NAME",
-    "LocalSentenceTransformerEmbeddings",
-    "get_embeddings",
-]
+__all__ = ["LocalEmbeddings", "get_embeddings"]

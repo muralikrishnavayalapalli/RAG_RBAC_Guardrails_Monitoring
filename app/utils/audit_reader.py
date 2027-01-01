@@ -1,9 +1,11 @@
 """Read and aggregate structured security-audit events from active and rotated logs."""
 import json
 import os
+from collections import Counter
 from pathlib import Path
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
+RECENT_EVENTS = 50
 
 
 def _audit_log_paths() -> list:
@@ -35,27 +37,46 @@ def read_audit_events() -> list:
 
 
 def summarize_events(events: list) -> dict:
-    """Aggregate current and legacy audit event formats."""
-    from collections import Counter
+    """Count questions and logins apart, and list the newest events. Old formats still work."""
 
-    def is_blocked(event: dict) -> bool:
-        return str(event.get("guardrail_status", "")).startswith("BLOCKED")
+    def status(event: dict) -> str:
+        return str(event.get("guardrail_status", ""))
 
-    def event_role(event: dict) -> str:
+    def result(event: dict) -> str:
+        if status(event).startswith("BLOCKED"):
+            return "blocked"
+        return "failed" if status(event) == "FAILED" else "passed"
+
+    def role(event: dict) -> str:
         return event.get("role", event.get("role_claim", "unknown"))
 
-    by_status = Counter("blocked" if is_blocked(event) else "passed" for event in events)
-    blocked_reasons = Counter(
-        event["guardrail_status"] for event in events if is_blocked(event)
-    )
+    def user(event: dict) -> str:
+        return str(event.get("username", "unknown")).lower()
+
+    questions = [event for event in events if event.get("action") != "LOGIN"]
+    results = Counter(result(event) for event in questions)
+    logins = Counter(status(event).lower() for event in events if event.get("action") == "LOGIN")
 
     return {
-        "total_events": len(events),
-        "passed": by_status.get("passed", 0),
-        "blocked": by_status.get("blocked", 0),
-        "by_role": dict(Counter(event_role(event) for event in events)),
-        "by_user": dict(Counter(event.get("username", "unknown") for event in events)),
-        "by_action": dict(Counter(event.get("action", "unknown") for event in events)),
-        "blocked_reasons": dict(blocked_reasons),
+        "total_events": len(questions),
+        "passed": results["passed"],
+        "blocked": results["blocked"],
+        "failed": results["failed"],
+        "logins": {name: logins[name] for name in ("passed", "wrong_password", "locked")},
+        "by_role": dict(Counter(role(event) for event in questions)),
+        "by_user": dict(Counter(user(event) for event in questions)),
+        "by_action": dict(Counter(event.get("action", "unknown") for event in questions)),
+        "blocked_reasons": dict(Counter(status(event) for event in questions if result(event) == "blocked")),
         "last_event_at": events[-1].get("timestamp") if events else None,
+        "recent": [
+            {
+                "timestamp": event.get("timestamp"),
+                "username": user(event),
+                "role": role(event),
+                "action": event.get("action", "unknown"),
+                "status": status(event),
+                "sources": event.get("accessed_sources") or [],
+            }
+            for event in reversed(events[-RECENT_EVENTS:])
+        ],
     }

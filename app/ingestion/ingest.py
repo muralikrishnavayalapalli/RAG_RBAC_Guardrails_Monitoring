@@ -1,24 +1,57 @@
+import argparse
 import hashlib
-import os
-import time
+import logging
 from pathlib import Path
 from uuid import uuid4
 
+from filelock import FileLock
 from langchain_community.document_loaders import CSVLoader, TextLoader, DirectoryLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_chroma import Chroma
 
+from app.auth.models import RoleEnum
 from app.embeddings import get_embeddings
-from app.utils.index_state import write_index_generation
+from app.utils.index_state import (
+    get_active_collection_name,
+    get_index_fingerprint,
+    open_index,
+    write_index_generation,
+)
+
+logger = logging.getLogger(__name__)
+ROLES = {role.value for role in RoleEnum}
+FILE_TYPES = {".md", ".csv"}
+LOCK_WAIT_SECONDS = 15 * 60
 
 
 def _sha256_bytes(value: bytes) -> str:
     return hashlib.sha256(value).hexdigest()
 
 
+def _role_of(relative_source: str) -> str:
+    """The first folder is the role: hr/2025/bonus.md belongs to hr."""
+    return relative_source.split("/", 1)[0].lower()
+
+
+def _check_files(root: Path) -> None:
+    """Stop if a file has no known role. A guess could show it to the wrong people."""
+    names = sorted(path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file())
+    readable = [name for name in names if Path(name).suffix in FILE_TYPES]
+    wrong = [name for name in readable if "/" not in name or _role_of(name) not in ROLES]
+    if wrong:
+        raise ValueError(
+            f"These files are not in a role folder ({', '.join(sorted(ROLES))}): {', '.join(wrong)}. "
+            "The old index stays active."
+        )
+    skipped = [name for name in names if name not in readable]
+    if skipped:
+        print(f"Not loaded (only {', '.join(sorted(FILE_TYPES))}): {', '.join(skipped)}")
+
+
 def load_documents(data_path: str):
     """Load records with stable document IDs and content-derived version identifiers."""
     root = Path(data_path).resolve()
+    _check_files(root)
     loaders = [
         DirectoryLoader(
             data_path,
@@ -39,12 +72,9 @@ def load_documents(data_path: str):
         source_value = doc.metadata.get("source")
         if not source_value:
             continue
-        source_path = Path(source_value).resolve()
-        role = source_path.parent.name.lower()
-        try:
-            relative_source = source_path.relative_to(root).as_posix()
-        except ValueError:
-            relative_source = source_path.name
+        source_path = Path(source_value).absolute()
+        relative_source = source_path.relative_to(Path(data_path).absolute()).as_posix()
+        role = _role_of(relative_source)
 
         document_id = hashlib.sha256(
             f"{role}:{relative_source}".encode("utf-8")
@@ -64,6 +94,16 @@ def load_documents(data_path: str):
             f"{document_id}:{content_hash}".encode("utf-8")
         ).hexdigest()
 
+        full_text = doc.page_content or ""
+        headings = [line.strip().lstrip("#").strip() for line in full_text.splitlines() if line.strip().startswith("#")]
+        title = headings[0] if headings else source_path.stem.replace("_", " ").title()
+        document_date = None
+        for line in full_text.splitlines():
+            if line.strip().lower().startswith(("document date:", "report date:", "date:")):
+                document_date = line.split(":", 1)[1].strip()
+                break
+        doc.metadata["title"] = title
+        doc.metadata["document_date"] = document_date
         doc.metadata["role"] = role
         doc.metadata["source"] = relative_source
         doc.metadata["document_id"] = document_id
@@ -86,6 +126,15 @@ def split_documents(all_docs: list):
     chunks = splitter.split_documents(all_docs)
     chunk_indexes = {}
     for chunk in chunks:
+        full_text = next((doc.page_content for doc in all_docs if doc.metadata.get("document_id") == chunk.metadata.get("document_id") and doc.metadata.get("record_index") == chunk.metadata.get("record_index")), "")
+        heading = chunk.metadata.get("title")
+        chunk_start = full_text.find(chunk.page_content[:80]) if chunk.page_content else 0
+        prefix = full_text[:chunk_start] if chunk_start >= 0 else ""
+        for line in prefix.splitlines():
+            if line.strip().startswith("#"):
+                heading = line.strip().lstrip("#").strip()
+        chunk.metadata["section_heading"] = heading or chunk.metadata.get("title")
+    for chunk in chunks:
         chunk_hash = _sha256_bytes(chunk.page_content.encode("utf-8"))
         document_version_id = chunk.metadata.get("document_version_id", "unknown")
         record_index = chunk.metadata.get("record_index", 0)
@@ -101,90 +150,80 @@ def split_documents(all_docs: list):
     return chunks
 
 
-def store_in_chroma(chunks: list, persist_directory: str):
-    """Stage a new Chroma collection, validate it, then atomically activate it."""
+def _fingerprint(chunks: list) -> str:
+    """Changes when a document, its role or the splitting changes."""
+    return _sha256_bytes("\n".join(sorted(chunk.metadata["chunk_id"] for chunk in chunks)).encode("utf-8"))
+
+
+def _index_is_current(persist_directory: str, fingerprint: str) -> bool:
+    if get_index_fingerprint(persist_directory) != fingerprint:
+        return False
+    try:
+        return open_index(persist_directory)._collection.count() > 0
+    except Exception:  # the marker is there, but the collection is not
+        return False
+
+
+def _delete_old_collections(vector_db, keep: set) -> None:
+    """Remove indexes that nobody uses, also those of a crashed build."""
+    for collection in vector_db._client.list_collections():
+        if collection.name.startswith("rag_") and collection.name not in keep:
+            try:
+                vector_db._client.delete_collection(collection.name)
+            except Exception:
+                logger.warning("Could not delete the old collection %s.", collection.name)
+
+
+def store_in_chroma(chunks: list, persist_directory: str, only_if_needed: bool = False) -> None:
+    """Build a new collection, check it, and only then make it the active one."""
     if not chunks:
-        raise ValueError("Refusing to activate an empty document index.")
+        raise ValueError("No documents found. The old index stays active.")
 
     store_path = Path(persist_directory)
     store_path.mkdir(parents=True, exist_ok=True)
-    lock_path = store_path / ".ingestion.lock"
-    lock_fd = None
-    try:
-        lock_fd = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-        os.write(lock_fd, f"pid={os.getpid()} started={time.time()}".encode("utf-8"))
-    except FileExistsError as exc:
-        raise RuntimeError(
-            "Another ingestion job holds the Chroma writer lock. If the previous "
-            "process crashed, verify it is stopped before removing the stale lock: "
-            f"{lock_path}"
-        ) from exc
+    fingerprint = _fingerprint(chunks)
 
-    generation = uuid4().hex
-    collection_name = f"rag_{generation[:16]}"
-    vector_db = None
-    activated = False
+    # The operating system frees this lock when a process stops, even after a crash.
+    # A second start waits here, and then finds a finished index.
+    with FileLock(str(store_path / ".ingestion.lock"), timeout=LOCK_WAIT_SECONDS):
+        if only_if_needed and _index_is_current(persist_directory, fingerprint):
+            print("The index is up to date.")
+            return
 
-    try:
+        previous_collection = get_active_collection_name(persist_directory)
+        generation = uuid4().hex
+        collection_name = f"rag_{generation[:16]}"
         vector_db = Chroma(
             collection_name=collection_name,
-            persist_directory=str(store_path),
+            persist_directory=persist_directory,
             embedding_function=get_embeddings(),
         )
-        chunk_ids = [chunk.metadata["chunk_id"] for chunk in chunks]
-        vector_db.add_documents(chunks, ids=chunk_ids)
-
-        stored_count = vector_db._collection.count()
-        if stored_count != len(chunks):
-            raise RuntimeError(
-                f"Staged index validation failed: expected {len(chunks)} chunks, "
-                f"found {stored_count}."
-            )
-
-        published_generation = write_index_generation(
-            str(store_path),
-            collection_name=collection_name,
-            generation=generation,
-        )
-        activated = True
-
         try:
-            from app.retrieval.hybrid_rerank import reset_bm25_cache
-            reset_bm25_cache()
+            vector_db.add_documents(chunks, ids=[chunk.metadata["chunk_id"] for chunk in chunks])
+            stored_count = vector_db._collection.count()
+            if stored_count != len(chunks):
+                raise RuntimeError(f"Index check failed: expected {len(chunks)} chunks, found {stored_count}.")
+            write_index_generation(
+                persist_directory, collection_name=collection_name, generation=generation, fingerprint=fingerprint,
+            )
         except Exception:
-            pass
-
-        print(
-            f"Activated Chroma collection {collection_name} with "
-            f"{stored_count} chunks (generation={published_generation})."
-        )
-        return vector_db
-    except Exception:
-        if vector_db is not None and not activated:
             try:
                 vector_db.delete_collection()
             except Exception:
-                pass
-        raise
-    finally:
-        if lock_fd is not None:
-            os.close(lock_fd)
-        try:
-            lock_path.unlink(missing_ok=True)
-        except OSError:
-            pass
+                logger.warning("Could not delete the unfinished collection %s.", collection_name)
+            raise
+
+        # A running API may still be reading the previous index, so that one stays.
+        _delete_old_collections(vector_db, keep={collection_name, previous_collection})
+        print(f"Activated {collection_name} with {stored_count} chunks.")
+
+
+def build_index(data_path: str, persist_directory: str, only_if_needed: bool = False) -> None:
+    chunks = split_documents(load_documents(data_path))
+    store_in_chroma(chunks, persist_directory, only_if_needed=only_if_needed)
 
 
 if __name__ == "__main__":
-    data_path = "./resources/data"
-    db_path = "./chroma_db"
-    print(f"Starting load from: {data_path}...")
-
-    raw_docs = load_documents(data_path)
-    print(f"Total document records loaded: {len(raw_docs)}")
-
-    if raw_docs:
-        doc_chunks = split_documents(raw_docs)
-        store_in_chroma(doc_chunks, db_path)
-        print("\n--- INGESTION COMPLETE ---")
-        print(f"Sample Chunk Metadata: {doc_chunks[0].metadata}")
+    parser = argparse.ArgumentParser(description="Build the search index from resources/data.")
+    parser.add_argument("--if-needed", action="store_true", help="do nothing if the documents have not changed")
+    build_index("./resources/data", "./chroma_db", only_if_needed=parser.parse_args().if_needed)

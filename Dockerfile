@@ -1,41 +1,22 @@
-# Use official lightweight Python 3.11 image
-FROM python:3.11-slim
+# The API. The models and the search index are built into the image, so it starts quickly.
+FROM python:3.13-slim
 
-# Prevent Python from writing .pyc files and buffer outputs
-ENV PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1 \
-    PIP_NO_CACHE_DIR=1
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1 MALLOC_ARENA_MAX=2
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    curl \
-    git \
-    && rm -rf /var/lib/apt-get/lists/*
-
-# Set working directory inside container
+RUN useradd --create-home app && mkdir -p /app/data /app/logs && chown -R app /app
 WORKDIR /app
 
-# Copy requirements file first to leverage Docker layer caching
 COPY requirements.txt .
+RUN pip install -r requirements.txt
 
-# Install CPU-only PyTorch and torchvision first to avoid multi-GB CUDA wheels
-RUN pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu
+USER app
+COPY --chown=app app/embeddings/onnx_model.py app/embeddings/
+RUN python app/embeddings/onnx_model.py
 
-# Install remaining application dependencies
-RUN pip install --no-cache-dir -r requirements.txt
+COPY --chown=app . .
+RUN chmod +x entrypoint.sh && python -m app.ingestion.ingest
 
-# Copy application source code and resources
-COPY . .
-
-# Grant execution permission to entrypoint script
-RUN chmod +x entrypoint.sh
-
-# Expose ports for Streamlit (8501) and FastAPI (8000)
-EXPOSE 8501 8000
-
-# Set container entrypoint
+ENV DATABASE_URL=sqlite:////app/data/app_auth.db AUDIT_LOG_PATH=/app/logs/security_audit.log
+EXPOSE 8000
 ENTRYPOINT ["/app/entrypoint.sh"]
-
-# Default command launches Streamlit UI
-CMD ["streamlit", "run", "app.py", "--server.port=8501", "--server.address=0.0.0.0"]
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

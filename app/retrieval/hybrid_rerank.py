@@ -1,22 +1,31 @@
+import logging
+import os
 import re
+from threading import Lock
 from typing import Dict, List, Tuple
 
 from langchain_core.documents import Document
-from sentence_transformers import CrossEncoder
 
+from app.embeddings.onnx_model import Reranker
 from app.utils.index_state import get_index_generation, get_active_collection_name
 
+logger = logging.getLogger(__name__)
 _reranker_instance = None
+_reranker_lock = Lock()
+USE_RERANKER = os.getenv("USE_RERANKER", "true").strip().lower() != "false"  # off saves about 100 MB
 _bm25_cache: Dict[Tuple[str, str], dict] = {}
 
 
 def get_reranker():
     global _reranker_instance
-    if _reranker_instance is None:
-        try:
-            _reranker_instance = CrossEncoder("cross-encoder/ms-marco-MiniLM-L-6-v2")
-        except Exception:
-            _reranker_instance = None
+    if not USE_RERANKER:
+        return None
+    with _reranker_lock:
+        if _reranker_instance is None:
+            try:
+                _reranker_instance = Reranker()
+            except Exception:
+                logger.exception("The reranker is not available; results keep the fusion order.")
     return _reranker_instance
 
 

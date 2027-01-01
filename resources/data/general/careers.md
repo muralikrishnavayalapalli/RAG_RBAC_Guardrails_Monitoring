@@ -18,7 +18,7 @@ openings below are full-time, hybrid (3 days in office) positions.
 
 ## How to Apply
 
-1. Email your updated resume to **careers@company.com** with the position
+1. Email your updated resume to **careers@finsolve.com** with the position
    title in the subject line, or
 2. Apply through the internal HRMS portal under *Careers > Open Requisitions*.
 

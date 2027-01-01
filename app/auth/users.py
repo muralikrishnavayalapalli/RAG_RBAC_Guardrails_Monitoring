@@ -10,14 +10,18 @@ from app.auth.security import hash_password, needs_rehash, verify_password, crea
 Base.metadata.create_all(bind=engine)
 
 APP_ENV = os.getenv("APP_ENV", "development").strip().lower()
-ENABLE_DEMO_USERS = os.getenv(
-    "ENABLE_DEMO_USERS", "true" if APP_ENV in {"development", "test"} else "false"
-).strip().lower() in {"1", "true", "yes", "on"}
+# DEMO_MODE is for a public demo with invented data: the demo accounts also exist in production.
+DEMO_MODE = os.getenv("DEMO_MODE", "false").strip().lower() in {"1", "true", "yes", "on"}
+ENABLE_DEMO_USERS = os.getenv("ENABLE_DEMO_USERS", "true").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def demo_users_allowed() -> bool:
+    return DEMO_MODE or (APP_ENV in {"development", "test"} and ENABLE_DEMO_USERS)
 
 
 def seed_default_users():
-    """Seed demo users only when explicitly enabled for a non-production environment."""
-    if APP_ENV not in {"development", "test"} or not ENABLE_DEMO_USERS:
+    """Create the demo accounts, but never in production without DEMO_MODE."""
+    if not demo_users_allowed():
         return
 
     db = SessionLocal()
@@ -38,12 +42,11 @@ def seed_default_users():
                     role=role,
                 ))
             db.commit()
-            print("Successfully seeded development demo users.")
+            print("Created the demo users.")
     finally:
         db.close()
 
 
-# Auto-seed is restricted to development/test and can be disabled with ENABLE_DEMO_USERS=false.
 seed_default_users()
 
 

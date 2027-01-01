@@ -1,0 +1,29 @@
+# The packages this project uses directly. requirements.txt is made from this file:
+#   uv pip compile requirements.in --universal --python-version 3.11 -o requirements.txt
+
+# API
+fastapi
+uvicorn[standard]
+pydantic
+python-dotenv
+sqlalchemy
+pyjwt
+bcrypt
+
+# Search
+chromadb
+langchain-chroma
+langchain-core
+langchain-text-splitters
+# ragas (requirements-eval.txt) does not work with newer versions
+langchain-community<0.4.2
+rank-bm25
+filelock
+onnxruntime
+# version 1 has different functions
+tokenizers<1
+huggingface-hub
+numpy
+
+# AI
+langchain-groq
