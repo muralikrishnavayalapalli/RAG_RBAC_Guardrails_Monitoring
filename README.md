@@ -44,7 +44,7 @@ flowchart LR
 | Prompt attacks caught by the word filter | 16 of 20 |
 | Normal questions blocked by mistake | 0 of 12 |
 
-Full table and how it is measured: [docs/QUALITY.md](docs/QUALITY.md). Run it yourself with `python -m app.evaluation.quality`.
+Answers of the real AI, the full table and how it is measured: [docs/QUALITY.md](docs/QUALITY.md). Run it yourself with `python -m app.evaluation.quality --live`.
 
 ## Run it on your computer
 

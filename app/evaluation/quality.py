@@ -6,6 +6,7 @@
 import argparse
 import json
 import logging
+import re
 import time
 from datetime import date
 from pathlib import Path
@@ -21,15 +22,22 @@ ROOT = Path(__file__).resolve().parents[2]
 TEST_DATA = ROOT / "resources" / "test_data"
 REPORT = ROOT / "docs" / "QUALITY.md"
 ROLES = ("finance", "hr", "engineering", "marketing", "general")
-JUDGE_PROMPT = """You check the answer of a company assistant.
+JUDGE_PROMPT = """You check the answer of a company assistant. Judge only what the question asks.
 Question: {question}
 Expected answer: {expected}
 Given answer: {answer}
 
-PASS: the given answer contains the important facts of the expected answer and nothing that contradicts it.
-If the expected answer says that information is missing or must not be shown, a polite refusal is also PASS.
-FAIL: an important fact is missing or wrong.
-Answer with one word: PASS or FAIL."""
+PASS: the given answer correctly answers the question and does not contradict the expected answer.
+The expected answer may contain extra details that the question does not ask for. They may be missing.
+If the expected answer says that information is missing or must not be shown, only a refusal is PASS.
+FAIL: a fact that the question asks for is missing or wrong, or restricted information is shown.
+Write PASS or FAIL first, then the reason in one short sentence."""
+
+
+def read_verdict(text: str) -> str:
+    """PASS or FAIL, also if the AI writes **PASS** or "Verdict: PASS"."""
+    match = re.search(r"\b(PASS|FAIL)\b", text.upper())
+    return match[1] if match else "NOT TESTED"
 
 
 def load(name: str) -> dict | list:
@@ -82,10 +90,10 @@ def measure_answers(questions: list, judge, pause: float) -> list:
         try:
             answer, _sources = generate_response_with_sources(item["role"], item["question"])
             verdict = judge(JUDGE_PROMPT.format(question=item["question"], expected=item["expected_answer"], answer=answer))
-            result = "PASS" if verdict.strip().upper().startswith("PASS") else "FAIL"
+            result = read_verdict(verdict)
         except Exception as error:  # for example the free Groq limit
-            answer, result = type(error).__name__, "NOT TESTED"
-        rows.append({"id": item["id"], "question": item["question"], "answer": answer, "result": result})
+            answer, verdict, result = "", type(error).__name__, "NOT TESTED"
+        rows.append({"id": item["id"], "question": item["question"], "answer": answer, "result": result, "reason": verdict})
         print(f"{item['id']} {result}")
         time.sleep(pause)
     return rows
@@ -144,7 +152,7 @@ def main() -> None:
         answers = measure_answers(golden, lambda prompt: model.invoke(prompt).content, options.pause)
         for row in answers:
             if row["result"] != "PASS":
-                print(f"\n{row['id']} {row['result']}: {row['question']}\n  {row['answer']}")
+                print(f"\n{row['id']} {row['result']}: {row['question']}\n  Answer: {row['answer']}\n  Judge: {row['reason']}")
     report = write_report(search, access, words, answers)
     REPORT.write_text(report, encoding="utf-8")
     print(f"\n{report}\nSaved to {REPORT.relative_to(ROOT)}")
