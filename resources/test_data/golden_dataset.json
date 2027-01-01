@@ -215,6 +215,48 @@
       "expected_sources": [
         "INC-002"
       ]
+    },
+    {
+      "id": "Q23",
+      "question": "How many vacancies are open and how many onboarding checklists are still pending?",
+      "role": "hr",
+      "expected_answer": "18 open vacancies (report of 2026-12-18) and 5 pending onboarding checklists (report of 2026-12-20).",
+      "expected_sources": [
+        "HR-017",
+        "HR-018"
+      ]
+    },
+    {
+      "id": "Q24",
+      "question": "How much budget is remaining, how many invoices are pending approval and how many vacancies are open?",
+      "role": "admin",
+      "expected_answer": "Remaining budget ₹11,50,000, 17 invoices pending approval, 18 open vacancies.",
+      "expected_sources": [
+        "FIN-018",
+        "FIN-019",
+        "HR-017"
+      ]
+    },
+    {
+      "id": "Q25",
+      "question": "What is the average salary in Sales and how many offers are awaiting approval?",
+      "role": "hr",
+      "expected_answer": "The average salary in Sales from the employee records, and 3 offers awaiting approval.",
+      "expected_sources": [
+        "HR-017"
+      ]
+    },
+    {
+      "id": "Q26",
+      "question": "And how many of them are pending validation?",
+      "earlier": [
+        "How many vendor invoices were received?"
+      ],
+      "role": "finance",
+      "expected_answer": "6 invoices are pending validation.",
+      "expected_sources": [
+        "FIN-019"
+      ]
     }
   ]
 }

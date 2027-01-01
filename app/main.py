@@ -19,9 +19,10 @@ from app.auth.users import verify_credentials, get_user_role, create_access_toke
 from app.documents import store
 from app.documents.routes import router as documents_router
 from app.embeddings import get_embeddings
-from app.guardrails.guardrail import AIUnavailableError, check_input_guardrail
-from app.pipeline.rag_chain import generate_response_with_sources
-from app.utils import question_limit
+from app.guardrails.guardrail import AIUnavailableError, check_input_guardrail, check_words
+from app.pipeline.questions import complete_question, is_follow_up
+from app.pipeline.rag_chain import generate_response_with_sources, get_next_questions
+from app.utils import feedback, question_limit
 from app.utils.small_talk import get_small_talk_response
 from app.utils.audit_logger import log_audit_event
 from app.utils.request_trace import new_request_id, trace_event, get_request_traces
@@ -75,6 +76,13 @@ class LoginRequest(BaseModel):
 
 class ChatRequest(BaseModel):
     question: Question
+    # The user's own last questions, so that "And in Sales?" can be understood. Never the answers.
+    earlier: list[Question] = Field(default=[], max_length=3)
+
+
+class Feedback(BaseModel):
+    answer_id: str = Field(max_length=40)
+    helpful: bool
 
 
 @app.exception_handler(RequestValidationError)
@@ -85,8 +93,8 @@ def invalid_request(_request, error: RequestValidationError):
         message = "Please write a question of 1 to 1,000 characters."
     elif fields & {"username", "password"}:
         message = "Please enter a valid username and password."
-    elif "text" in fields or "name" in fields:
-        message = f"The file must contain text, at most {store.MAX_CHARACTERS:,} characters."
+    elif fields & {"text", "name", "file"}:
+        message = f"The file must contain text, at most {store.MAX_CHARACTERS:,} characters, and at most 3 MB."
     else:
         message = "The request is not valid."
     return JSONResponse(status_code=422, content={"detail": message})
@@ -169,7 +177,7 @@ def login(request: LoginRequest):
     }
 
 
-def answer_steps(question: str, user: dict, action: str):
+def answer_steps(question: str, user: dict, action: str, earlier: list = ()):
     """The one path of a question, used by both chat routes.
 
     Yields the progress ("checking", "processing"), then one result: "answer", "blocked" or
@@ -194,7 +202,16 @@ def answer_steps(question: str, user: dict, action: str):
             return
 
         started = time.perf_counter()
-        violation = check_input_guardrail(question, trace_id=trace_id)
+        understood = None
+        violation = None
+        if earlier and is_follow_up(question):
+            violation = check_words(question, trace_id=trace_id)  # before an AI reads it
+            if not violation:
+                completed = complete_question(question, earlier)
+                if completed != question:
+                    question = understood = completed
+        # The completed question is a new text, so it gets every check again.
+        violation = violation or check_input_guardrail(question, trace_id=trace_id)
         if violation:
             finish(f"BLOCKED: {violation}", [], "refused", "input_guardrail_block")
             yield {"step": "blocked", "message": violation}
@@ -204,13 +221,17 @@ def answer_steps(question: str, user: dict, action: str):
             decision="allow", reason_code="passed",
         )
 
-        yield {"step": "processing"}
+        yield {"step": "processing", "understood": understood}
         # The pipeline returns only after its output guardrail has checked the answer.
         response, sources = generate_response_with_sources(
             role, question, username=user["username"], input_guardrail_checked=True, trace_id=trace_id,
         )
         log_audit_event(user["username"], role, action, question, "PASSED", sources)
-        result = {"step": "answer", "response": response, "sources": sources}
+        feedback.remember(trace_id, user["username"], sources)
+        result = {
+            "step": "answer", "response": response, "sources": sources, "answer_id": trace_id, "understood": understood,
+            "next_questions": get_next_questions(role, sources),
+        }
     except AIUnavailableError:
         finish("FAILED", [], "error", "request_failed", "ai_unavailable")
         result = {"step": "failed", "status": 503, "message": AI_DOWN_MESSAGE}
@@ -230,12 +251,13 @@ def get_asking_user(user=Depends(get_current_user)):
 
 @app.post("/api/v1/chat")
 def chat(request: ChatRequest, user=Depends(get_asking_user)):
-    *_progress, result = answer_steps(request.question, user, "CHAT")
+    *_progress, result = answer_steps(request.question, user, "CHAT", request.earlier)
     if result["step"] == "failed":
         raise HTTPException(status_code=result["status"], detail=result["message"])
     if result["step"] == "blocked":
         return {"response": result["message"], "sources": [], "guardrail_triggered": True}
-    return {"response": result["response"], "sources": result["sources"], "role": user["role"]}
+    extra = {name: result[name] for name in ("answer_id", "understood", "next_questions") if result.get(name)}
+    return {"response": result["response"], "sources": result["sources"], "role": user["role"], **extra}
 
 
 @app.post("/api/v1/chat/stream")
@@ -246,19 +268,30 @@ def chat_stream(request: ChatRequest, user=Depends(get_asking_user)):
 
     def event_generator():
         yield send("metadata", role=user["role"])
-        for item in answer_steps(request.question, user, "STREAM"):
+        for item in answer_steps(request.question, user, "STREAM", request.earlier):
             if item["step"] == "answer":
                 yield send("token", token=item["response"])
-                yield send("done", sources=item["sources"])
+                extra = {name: item[name] for name in ("answer_id", "next_questions") if item.get(name)}
+                yield send("done", sources=item["sources"], **extra)
             elif item["step"] in {"blocked", "failed"}:
                 yield send("error", message=item["message"])
             else:
-                yield send(item["step"])
+                yield send(item["step"], **({"understood": item["understood"]} if item.get("understood") else {}))
 
     return StreamingResponse(
         event_generator(), media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@app.post("/api/v1/feedback")
+def give_feedback(request: Feedback, user=Depends(get_current_user)):
+    """Saves only "helpful" or not and the file names. The question and the answer stay private."""
+    files = feedback.take(request.answer_id, user["username"])
+    if files is None:
+        raise HTTPException(status_code=404, detail="This answer is too old for feedback.")
+    log_audit_event(user["username"], user["role"], "FEEDBACK", "", "HELPFUL" if request.helpful else "NOT_HELPFUL", files)
+    return {"saved": True}
 
 
 @app.get("/api/v1/traces")

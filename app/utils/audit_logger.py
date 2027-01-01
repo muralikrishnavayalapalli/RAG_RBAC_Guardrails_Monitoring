@@ -50,6 +50,6 @@ def log_audit_event(
         "query_length": len(question or ""),
         "guardrail_status": guardrail_status,
         "retrieved_sources_count": len(sources or []),
-        "accessed_sources": [_source_label(source) for source in (sources or [])[:3]],
+        "accessed_sources": [_source_label(source) for source in (sources or [])[:6]],
     }
     audit_logger.info(json.dumps(event, ensure_ascii=False))

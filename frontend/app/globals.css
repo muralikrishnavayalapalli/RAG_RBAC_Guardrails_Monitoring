@@ -3,15 +3,17 @@
 @tailwind utilities;
 :root {
  color-scheme: light;
- --background: #FFFFFF; --surface: #FFFFFF; --sidebar: #F8F8F9; --border: #E6E6EA;
- --text: #1F2128; --muted: #646874; --accent: #5B4BD6;
- --accent-hover: #4A3BBF; --soft: #F0EEFC; --user-bubble: #F0EEFC; --error: #B42318;
+ --background: #FFFFFF; --surface: #FFFFFF; --sidebar: #EEF3F2; --border: #D3DDDB;
+ --text: #16211F; --muted: #55645F; --accent: #0E5A52; --accent-hover: #0A453F; --soft: #E3EDEB;
+ --marker: #FFE169; --warn: #8A4B00; --error: #B3261E;
+ --sans: "Public Sans Variable", system-ui, "Segoe UI", sans-serif;
+ --serif: "Source Serif 4 Variable", Georgia, serif;
 }
 * { box-sizing: border-box; }
 html { background: var(--background); }
-body { margin: 0; color: var(--text); background: var(--background); font-family: Arial, Helvetica, sans-serif; }
+body { margin: 0; color: var(--text); background: var(--background); font-family: var(--sans); }
 button, input, textarea { font: inherit; }
-button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #question:focus-visible { outline: none; }
 .answer-markdown { color: var(--text); line-height: 1.65; overflow-wrap: anywhere; }
 .answer-markdown > :first-child { margin-top: 0; } .answer-markdown > :last-child { margin-bottom: 0; }
@@ -22,9 +24,28 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus
 .answer-markdown li > ul, .answer-markdown li > ol { margin: .3rem 0; }
 .answer-markdown a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
 .answer-markdown blockquote { margin: .9rem 0; border-left: 2px solid var(--border); padding-left: .9rem; color: var(--muted); }
-.answer-markdown code { border-radius: .25rem; background: var(--background); padding: .12rem .3rem; font-size: .9em; }
-.answer-markdown pre { overflow-x: auto; border-radius: .4rem; background: #252a30; padding: .8rem; color: #f7f7f5; }
+.answer-markdown code { border-radius: .25rem; background: var(--soft); padding: .12rem .3rem; font-size: .9em; }
+.answer-markdown pre { overflow-x: auto; border-radius: .4rem; background: var(--text); padding: .8rem; color: #fff; }
 .answer-markdown pre code { background: transparent; padding: 0; color: inherit; }
-.answer-markdown table { width: 100%; margin: .9rem 0; border-collapse: collapse; display: block; overflow-x: auto; font-size: .875rem; }
-.answer-markdown th, .answer-markdown td { border: 1px solid var(--border); padding: .5rem .65rem; text-align: left; }
-.answer-markdown th { background: var(--background); font-weight: 650; } .answer-markdown hr { margin: 1rem 0; border: 0; border-top: 1px solid var(--border); }
+.answer-markdown hr { margin: 1rem 0; border: 0; border-top: 1px solid var(--border); }
+.answer-markdown .table-scroll { margin: 1rem 0; overflow-x: auto; }
+.answer-markdown table { min-width: 100%; border-collapse: collapse; font-size: .9375rem; font-variant-numeric: tabular-nums; }
+.answer-markdown th, .answer-markdown td { border-bottom: 1px solid var(--border); padding: .5rem 1rem .5rem 0; text-align: left; vertical-align: top; }
+.answer-markdown th { border-bottom-color: var(--text); font-weight: 600; white-space: nowrap; }
+.answer-markdown tbody tr:hover { background: var(--sidebar); }
+.answer-markdown .number { text-align: right; white-space: nowrap; } .answer-markdown .date { white-space: nowrap; }
+.answer-markdown th:last-child, .answer-markdown td:last-child { padding-right: .25rem; }
+
+/* The number behind a sentence. The open one has the colour of the marker in the document. */
+.citation { display: inline-flex; min-width: 1.3rem; height: 1.3rem; align-items: center; justify-content: center; margin-left: .2rem; padding: 0 .3rem; border-radius: .3rem;
+ background: var(--soft); color: var(--accent); font-size: .75rem; font-weight: 650; line-height: 1; vertical-align: .12em; }
+.citation:hover, .citation[aria-pressed="true"] { background: var(--marker); color: var(--text); }
+
+.document-text { font-family: var(--serif); font-size: 1.0625rem; line-height: 1.65; overflow-wrap: anywhere; }
+.document-text mark { background: linear-gradient(104deg, transparent .2%, var(--marker) 1.4%, var(--marker) 98%, transparent 99.6%); color: inherit; padding: .1em .15em; margin: 0 -.15em; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.document-text tr.marked td { background: var(--marker); }
+
+.step-bar { height: 3px; overflow: hidden; border-radius: 2px; background: var(--soft); }
+.step-bar::after { content: ""; display: block; height: 100%; width: 35%; background: var(--accent); animation: reading 1.4s ease-in-out infinite; }
+@keyframes reading { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+@media (prefers-reduced-motion: reduce) { .step-bar::after { animation: none; width: 100%; opacity: .5; } html { scroll-behavior: auto; } }

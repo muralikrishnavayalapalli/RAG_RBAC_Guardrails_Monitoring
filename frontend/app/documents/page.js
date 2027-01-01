@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { STATUS, audience, readTextFile, uploadResult } from "../../lib/documents.mjs";
+import { STATUS, audience, readUpload, uploadResult } from "../../lib/documents.mjs";
 import { roleName } from "../../lib/roles.mjs";
 
 const BUTTON = "rounded-lg border border-border bg-surface px-3 py-1.5 text-sm hover:bg-soft disabled:opacity-50";
@@ -76,12 +76,12 @@ export default function DocumentsPage() {
     setNotice(null);
     setBusy("upload");
     try {
-      const text = await readTextFile(file, data.max_characters);
-      const result = await call("", { method: "POST", body: JSON.stringify({ name: file.name, text, company, policy, replaces: replaces?.id || null }) });
+      const content = await readUpload(file, data);
+      const result = await call("", { method: "POST", body: JSON.stringify({ name: file.name, ...content, company, policy, replaces: replaces?.id || null }) });
       if (result) {
         setNotice(result.status === "waiting"
           ? { text: `“${result.name}” waits for the department owner. Reason: ${result.reasons.join("; ")}.` }
-          : { text: `“${result.name}” is ready. Your team can ask about it in the chat.` });
+          : { text: `“${result.name}” is ready. Your team can ask about it in the chat. Open “Read” to see the text that the chat uses.` });
         resetForm();
         await load();
       }
@@ -150,8 +150,8 @@ export default function DocumentsPage() {
       {data.can_upload && (
         <form onSubmit={upload} className="mt-6 rounded-xl border border-border p-4">
           <h2 className="font-semibold">{replaces ? `New version of “${replaces.name}”` : "Add a document"}</h2>
-          <label htmlFor="file" className="mt-3 block text-sm">Text file (.md or .txt, up to {data.max_characters.toLocaleString("en-US")} characters)</label>
-          <input ref={fileRef} id="file" type="file" accept=".md,.txt" required onChange={(event) => setFile(event.target.files?.[0] || null)}
+          <label htmlFor="file" className="mt-3 block text-sm">PDF, Word (.docx), .md or .txt, up to {Math.floor(data.max_file_bytes / 1024 / 1024)} MB and {data.max_characters.toLocaleString("en-US")} characters of text</label>
+          <input ref={fileRef} id="file" type="file" accept=".pdf,.docx,.md,.txt" required onChange={(event) => setFile(event.target.files?.[0] || null)}
             className="mt-1 block w-full text-sm file:mr-3 file:rounded-lg file:border file:border-solid file:border-border file:bg-surface file:px-3 file:py-1.5" />
           <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
             {session.role !== "general" && (

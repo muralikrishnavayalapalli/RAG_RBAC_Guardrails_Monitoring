@@ -1,48 +1,70 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clearChats, keepOnlyChat, loadChat, saveChat } from "../lib/chat-history.mjs";
+import { clearChats, earlierQuestions, keepOnlyChats, loadChats, saveChats, titleOf } from "../lib/chat-history.mjs";
 
-function fakeStorage() {
+function fakeStorage(limit = Infinity) {
   const data = new Map();
-  return { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => data.set(key, value), clear: () => data.clear() };
+  return {
+    getItem: (key) => data.get(key) ?? null,
+    setItem: (key, value) => { if (value.length > limit) throw new Error("full"); data.set(key, value); },
+    clear: () => data.clear(),
+  };
 }
+const chat = (id, ...messages) => ({ id, messages });
+const done = (id) => ({ id, question: `Question ${id}`, answer: "Hello", status: "complete" });
 
-test("the chat is still there after a refresh, but only for the same user", () => {
+test("the chats are still there after a refresh, but only for the same user", () => {
   const storage = fakeStorage();
-  const messages = [{ id: 1, question: "Hi", answer: "Hello", status: "complete" }];
-  saveChat("bob", messages, storage);
-  assert.deepEqual(loadChat("bob", storage), messages);
-  assert.deepEqual(loadChat("alice", storage), []);
+  const chats = [chat("b", done(2)), chat("a", done(1))];
+  saveChats("bob", chats, storage);
+  assert.deepEqual(loadChats("bob", storage), chats);
+  assert.equal(titleOf(chats[0]), "Question 2");
+  assert.deepEqual(loadChats("alice", storage), []);
 });
 
-test("an unfinished question is marked as stopped", () => {
+test("an unfinished question is marked as stopped, and empty chats are not saved", () => {
   const storage = fakeStorage();
-  saveChat("bob", [{ id: 1, question: "Hi", answer: "", status: "pending" }], storage);
-  assert.equal(loadChat("bob", storage)[0].status, "stopped");
+  saveChats("bob", [chat("new"), chat("a", { ...done(1), status: "pending" })], storage);
+  assert.equal(loadChats("bob", storage).length, 1);
+  assert.equal(loadChats("bob", storage)[0].messages[0].status, "stopped");
 });
 
-test("only the last 30 messages are kept, and signing out removes all", () => {
+test("only the newest chats and messages are kept", () => {
   const storage = fakeStorage();
-  saveChat("bob", Array.from({ length: 40 }, (_, id) => ({ id, status: "complete" })), storage);
-  assert.equal(loadChat("bob", storage).length, 30);
-  assert.equal(loadChat("bob", storage)[0].id, 10);
+  saveChats("bob", Array.from({ length: 20 }, (_, id) => chat(`c${id}`, ...Array.from({ length: 40 }, (_, number) => done(number)))), storage);
+  const chats = loadChats("bob", storage);
+  assert.equal(chats.length, 12);
+  assert.equal(chats[0].messages.length, 30);
+  assert.equal(chats[0].messages[0].id, 10);
+});
+
+test("a full storage loses only the oldest chats", () => {
+  const storage = fakeStorage(200);
+  saveChats("bob", [chat("new", done(3)), chat("old", done(2)), chat("older", done(1))], storage);
+  assert.deepEqual(loadChats("bob", storage).map((item) => item.id), ["new", "old"]);
+});
+
+test("the API gets the last three finished questions, never answers", () => {
+  const messages = [done(1), done(2), { ...done(3), understood: "Complete question 3" }, { ...done(4), refused: true }, { ...done(5), status: "error" }, done(6)];
+  assert.deepEqual(earlierQuestions(messages), ["Question 2", "Complete question 3", "Question 6"]);
+});
+
+test("another user and signing out remove the chats", () => {
+  const storage = fakeStorage();
+  saveChats("bob", [chat("a", done(1))], storage);
+  keepOnlyChats("bob", storage);
+  assert.equal(loadChats("bob", storage).length, 1);
+  keepOnlyChats("alice", storage);
+  assert.deepEqual(loadChats("bob", storage), []);
+  saveChats("bob", [chat("a", done(1))], storage);
   clearChats(storage);
-  assert.deepEqual(loadChat("bob", storage), []);
-});
-
-test("another user removes the chat of the previous one", () => {
-  const storage = fakeStorage();
-  saveChat("bob", [{ id: 1, status: "complete" }], storage);
-  keepOnlyChat("bob", storage);
-  assert.equal(loadChat("bob", storage).length, 1);
-  keepOnlyChat("alice", storage);
-  assert.deepEqual(loadChat("bob", storage), []);
+  assert.deepEqual(loadChats("bob", storage), []);
 });
 
 test("broken or blocked storage does not break the page", () => {
-  assert.deepEqual(loadChat("bob", { getItem: () => "{broken" }), []);
+  assert.deepEqual(loadChats("bob", { getItem: () => "{broken" }), []);
   const blocked = { getItem() { throw new Error(); }, setItem() { throw new Error(); }, clear() { throw new Error(); } };
-  assert.deepEqual(loadChat("bob", blocked), []);
-  saveChat("bob", [], blocked);
+  assert.deepEqual(loadChats("bob", blocked), []);
+  saveChats("bob", [chat("a", done(1))], blocked);
   clearChats(blocked);
 });

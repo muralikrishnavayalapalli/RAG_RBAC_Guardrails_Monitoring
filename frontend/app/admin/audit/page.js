@@ -23,9 +23,9 @@ function CountList({ title, values }) {
   );
 }
 
-const ACTIONS = { CHAT: "Question", STREAM: "Question", LOGIN: "Sign in", UPLOAD: "Upload", REVIEW: "Review", DELETE: "Delete" };
-const STATUSES = { PASSED: "Passed", FAILED: "Failed", WRONG_PASSWORD: "Wrong password", LOCKED: "Locked", WAITING: "Waiting for approval", "NOT REVIEWED": "Added, not reviewed", VERIFIED: "Approved", REJECTED: "Rejected", DELETED: "Deleted" };
-const PROBLEMS = /^(FAILED|WRONG_PASSWORD|LOCKED|BLOCKED|REJECTED)/;
+const ACTIONS = { CHAT: "Question", STREAM: "Question", LOGIN: "Sign in", UPLOAD: "Upload", REVIEW: "Review", DELETE: "Delete", FEEDBACK: "Rating" };
+const STATUSES = { PASSED: "Passed", FAILED: "Failed", WRONG_PASSWORD: "Wrong password", LOCKED: "Locked", WAITING: "Waiting for approval", "NOT REVIEWED": "Added, not reviewed", VERIFIED: "Approved", REJECTED: "Rejected", DELETED: "Deleted", HELPFUL: "Helpful", NOT_HELPFUL: "Not helpful" };
+const PROBLEMS = /^(FAILED|WRONG_PASSWORD|LOCKED|BLOCKED|REJECTED|NOT_HELPFUL)/;
 
 function RecentEvents({ events }) {
   return (
@@ -148,10 +148,11 @@ export default function AuditPage() {
                 </article>
               ))}
             </div>
-            <div className="mt-5 grid gap-5 md:grid-cols-3">
+            <div className="mt-5 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
               <CountList title="Questions by role" values={summary.by_role} />
               <CountList title="Questions by user" values={summary.by_user} />
               <CountList title="Blocked reasons" values={summary.blocked_reasons} />
+              <CountList title={`Files in answers rated “not helpful” (${summary.feedback?.not_helpful ?? 0} of ${(summary.feedback?.helpful ?? 0) + (summary.feedback?.not_helpful ?? 0)} ratings)`} values={summary.not_helpful_files} />
             </div>
             <RecentEvents events={summary.recent} />
           </>

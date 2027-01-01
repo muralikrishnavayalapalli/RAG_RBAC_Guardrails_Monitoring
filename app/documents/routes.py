@@ -13,7 +13,8 @@ class Upload(BaseModel):
     """There is no department field: it always comes from the signed-in user."""
 
     name: str = Field(max_length=300)
-    text: str = Field(max_length=200_000)
+    text: str = Field(default="", max_length=200_000)
+    file: str | None = Field(default=None, max_length=4_300_000)  # base64, for PDF and Word files
     company: bool = False
     policy: bool = False
     replaces: str | None = Field(default=None, max_length=40)

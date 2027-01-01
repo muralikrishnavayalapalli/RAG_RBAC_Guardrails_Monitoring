@@ -19,23 +19,25 @@ export function uploadResult({ company, policy, general }) {
   return "After an automatic check, your team can use it in the chat at once. It is marked “Not reviewed”.";
 }
 
-/** Reads a text file. Stops for Word, PDF and other files that only look like text. */
-export async function readTextFile(file, maxCharacters) {
-  if (!/\.(md|txt)$/i.test(file.name)) throw new Error("Please choose a .md or .txt file.");
-  if (file.size > maxCharacters * 4) throw new Error(`The file is too large. The limit is ${maxCharacters.toLocaleString("en-US")} characters.`);
+/** Returns what the API needs: { text } or, for PDF and Word, { file } in base64. */
+export async function readUpload(file, { max_characters: maxCharacters, max_file_bytes: maxBytes }) {
+  const count = (number) => number.toLocaleString("en-US");
+  if (!/\.(md|txt|pdf|docx)$/i.test(file.name)) throw new Error("Please choose a PDF, Word (.docx), .md or .txt file.");
+  if (file.size > maxBytes) throw new Error(`The file is too large. The limit is ${Math.floor(maxBytes / 1024 / 1024)} MB.`);
+  if (!file.size) throw new Error("The file is empty.");
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (/\.(pdf|docx)$/i.test(file.name)) {
+    let letters = "";
+    for (let place = 0; place < bytes.length; place += 32768) letters += String.fromCharCode(...bytes.subarray(place, place + 32768));
+    return { file: btoa(letters) };
+  }
   let text;
   try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
     throw new Error("This file is not plain text. Save it as UTF-8 text and try again.");
   }
   if (!text.trim()) throw new Error("The file is empty.");
-  if (text.length > maxCharacters) throw new Error(`The file has ${text.length.toLocaleString("en-US")} characters. The limit is ${maxCharacters.toLocaleString("en-US")}.`);
-  return text;
-}
-
-/** "Uploaded by bob, not reviewed" below a source in the chat. Official files need no note. */
-export function sourceNote(source) {
-  if (!source.uploadedBy) return "";
-  return `Uploaded by ${source.uploadedBy}, ${source.review === "verified" ? "verified by the department owner" : "not reviewed"}`;
+  if (text.length > maxCharacters) throw new Error(`The file has ${count(text.length)} characters. The limit is ${count(maxCharacters)}.`);
+  return { text };
 }
