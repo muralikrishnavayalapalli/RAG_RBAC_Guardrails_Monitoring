@@ -232,6 +232,20 @@ class RebuildTests(DocumentCase):
         self.assertEqual(len(found), 1)
         self.assertNotEqual(found[0].metadata["document_id"], waiting["id"])
 
+    def test_first_build_works_before_the_database_has_tables(self):
+        """Docker builds the index before the API has ever started."""
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            empty = create_engine(f"sqlite:///{folder}/empty.db")
+            self.addCleanup(empty.dispose)
+            with patch("app.auth.database.SessionLocal", sessionmaker(bind=empty)):
+                self.assertEqual(indexer.uploaded_chunks(), [])
+            empty.dispose()
+
+    def test_other_database_errors_stop_the_rebuild(self):
+        """Otherwise a rebuild would silently lose all uploads."""
+        with patch("app.auth.database.SessionLocal", side_effect=RuntimeError("database is down")), self.assertRaises(RuntimeError):
+            indexer.uploaded_chunks()
+
     def test_restart_does_not_build_again_after_an_upload(self):
         self.upload()
         before = rag_chain.get_index_generation(self.index)

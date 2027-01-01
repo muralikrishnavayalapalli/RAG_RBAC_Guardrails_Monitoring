@@ -3,6 +3,7 @@ import hashlib
 
 from filelock import FileLock
 from langchain_core.documents import Document as Text
+from sqlalchemy import inspect
 
 from app.auth import database
 from app.auth.models import Document
@@ -38,6 +39,10 @@ def chunks_of(document: Document) -> list:
 def uploaded_chunks() -> list:
     """For a full rebuild: everything that the search may find now."""
     with database.SessionLocal() as db:
+        # Docker builds the index before the first start, so there is no table yet. Any other
+        # error must stop the rebuild, because it would lose the uploads.
+        if not inspect(db.get_bind()).has_table(Document.__tablename__):
+            return []
         documents = db.query(Document).filter(Document.status.in_(IN_THE_SEARCH)).all()
         return [chunk for document in documents for chunk in chunks_of(document)]
 
