@@ -117,6 +117,8 @@ def get_bm25_index(role: str, vectorstore=None, persist_directory: str = "./chro
 
     from rank_bm25 import BM25Okapi
     index = {"bm25": BM25Okapi([_tokenize(doc.page_content) for doc in docs]), "docs": docs}
+    for old in [key for key in list(_bm25_cache) if key[0] == role]:
+        _bm25_cache.pop(old, None)  # an upload makes a new generation; keep only the newest
     _bm25_cache[cache_key] = index
     return index
 

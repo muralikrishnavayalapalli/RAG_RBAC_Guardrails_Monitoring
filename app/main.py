@@ -9,14 +9,15 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
-from fastapi.security import HTTPBearer
 from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import text
 
 from app.auth import login_lock
+from app.auth.current_user import get_current_user
 from app.auth.database import engine
-from app.auth.security import decode_jwt_token
 from app.auth.users import verify_credentials, get_user_role, create_access_token
+from app.documents import store
+from app.documents.routes import router as documents_router
 from app.embeddings import get_embeddings
 from app.guardrails.guardrail import AIUnavailableError, check_input_guardrail
 from app.pipeline.rag_chain import generate_response_with_sources
@@ -45,9 +46,17 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
 )
+
+
+app.include_router(documents_router)
+
+
+@app.exception_handler(store.DocumentError)
+def document_error(_request, error: store.DocumentError):
+    return JSONResponse(status_code=error.status, content={"detail": error.message})
 
 
 logger = logging.getLogger(__name__)
@@ -76,28 +85,11 @@ def invalid_request(_request, error: RequestValidationError):
         message = "Please write a question of 1 to 1,000 characters."
     elif fields & {"username", "password"}:
         message = "Please enter a valid username and password."
+    elif "text" in fields or "name" in fields:
+        message = f"The file must contain text, at most {store.MAX_CHARACTERS:,} characters."
     else:
         message = "The request is not valid."
     return JSONResponse(status_code=422, content={"detail": message})
-
-
-bearer_scheme = HTTPBearer(auto_error=False)
-
-
-def get_current_user(credentials=Depends(bearer_scheme)):
-    """Authenticate identity from JWT, but always resolve current permissions from the DB."""
-    if credentials is None or not getattr(credentials, "credentials", None):
-        raise HTTPException(status_code=401, detail="Missing bearer token")
-
-    payload = decode_jwt_token(credentials.credentials)
-    username = payload.get("sub") if payload else None
-    if not username:
-        raise HTTPException(status_code=401, detail="Invalid or expired token")
-
-    current_role = get_user_role(username)
-    if not current_role:
-        raise HTTPException(status_code=401, detail="User account is no longer available")
-    return {"username": username, "role": current_role}
 
 
 @app.get("/health/live")
@@ -193,6 +185,7 @@ def answer_steps(question: str, user: dict, action: str):
 
     trace_event(trace_id, "request", "started", decision="pending", role=role)
     yield {"step": "checking"}
+    store.clean_up_demo()
     try:
         small_talk = get_small_talk_response(question)
         if small_talk:

@@ -137,7 +137,7 @@ def write_report(search: dict, access: dict, words: dict, answers: list | None) 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--live", action="store_true", help="also ask the real AI")
-    parser.add_argument("--pause", type=float, default=5, help="seconds between two questions (free Groq limit)")
+    parser.add_argument("--pause", type=float, default=15, help="seconds between two questions (each needs 2 requests; free Groq limit: 10 a minute)")
     options = parser.parse_args()
     logging.getLogger("request_trace").setLevel(logging.ERROR)
     audit_logger.disabled = True

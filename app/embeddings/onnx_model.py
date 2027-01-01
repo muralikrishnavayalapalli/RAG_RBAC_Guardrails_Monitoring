@@ -3,6 +3,8 @@
 Same models and same results, but the installation is about 2 GB smaller and the API fits
 on a small server.
 """
+import ctypes
+import sys
 import threading
 from pathlib import Path
 
@@ -25,6 +27,15 @@ def model_folder(repo: str) -> Path:
     return folder
 
 
+def give_memory_back() -> None:
+    """Loading a model needs much memory for a moment. Linux keeps it reserved until we ask."""
+    if sys.platform == "linux":
+        try:
+            ctypes.CDLL("libc.so.6").malloc_trim(0)
+        except (OSError, AttributeError):  # another C library, for example in Alpine
+            pass
+
+
 class OnnxModel:
     def __init__(self, folder: Path, max_tokens: int):
         import onnxruntime
@@ -40,6 +51,7 @@ class OnnxModel:
         self.tokenizer.enable_padding()
         self.lock = threading.Lock()  # one calculation at a time needs less memory
         self.input_names = {item.name for item in self.session.get_inputs()}
+        give_memory_back()
 
     def run(self, texts: list) -> tuple:
         """(model output, attention mask)"""

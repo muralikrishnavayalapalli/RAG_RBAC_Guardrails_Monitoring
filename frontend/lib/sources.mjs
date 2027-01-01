@@ -26,6 +26,8 @@ export function readSources(sources) {
         section: section === title ? "" : section,
         date: text(source.document_date),
         passage: plainText(source.passage),
+        review: text(source.review),
+        uploadedBy: text(source.uploaded_by),
       };
     });
 }

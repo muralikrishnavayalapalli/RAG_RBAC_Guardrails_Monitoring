@@ -15,3 +15,12 @@ export const DEMO_ACCOUNTS = [
   { role: "general", username: "eve", password: "general123" },
   { role: "admin", username: "sagar", password: "admin123" },
 ];
+
+/** They review the documents of their department. */
+export const DEMO_OWNERS = [
+  { role: "hr", username: "hana", password: "hrowner123" },
+  { role: "finance", username: "farah", password: "financeowner123" },
+  { role: "engineering", username: "esha", password: "engineeringowner123" },
+  { role: "marketing", username: "mira", password: "marketingowner123" },
+  { role: "general", username: "gita", password: "generalowner123" },
+];

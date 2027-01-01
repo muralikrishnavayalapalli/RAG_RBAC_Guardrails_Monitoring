@@ -26,6 +26,7 @@
 
 - The free Render server sleeps after 15 minutes without visitors. The first sign-in then takes about a minute.
 - Its disk is temporary: users and the audit log start new after each restart. That is fine for a demo.
+- Uploads are deleted after one hour, because everybody can sign in. Delete a bad one earlier with the Admin account.
 - Everybody can use the demo accounts, so never put real documents into a public demo.
 - If Render reports too little memory, set `USE_RERANKER=false`.
 
@@ -42,7 +43,7 @@ AUTH_COOKIE_SECURE=false      # true when the website runs with HTTPS
 
 ```bash
 docker compose up --build --detach
-docker compose exec api python -m app.auth.bootstrap_admin   # creates the first admin
+docker compose exec api python -m app.auth.bootstrap_admin   # creates an account: admin, employee or department owner
 ```
 
 Open http://localhost:3000. Only the website is reachable from outside; the API stays inside the Docker network. On a public server, put a web server with HTTPS in front (for example Caddy) and set `AUTH_COOKIE_SECURE=true`.
@@ -55,6 +56,7 @@ Put the files into `resources/data/<role>/` and rebuild with `docker compose up 
 
 ## Before real company use
 
-- Add accounts: today only `bootstrap_admin` creates users in production, and only admins.
+- Connect the company login with MFA. Today `bootstrap_admin` creates each account by hand.
+- Uploads are saved in the database (`DATABASE_URL`). Back it up.
 - Use PostgreSQL (`DATABASE_URL`) and shared storage for limits if you run more than one API process.
 - Questions and passages go to Groq, and to LangSmith if tracing is on. Check your data protection rules first.
