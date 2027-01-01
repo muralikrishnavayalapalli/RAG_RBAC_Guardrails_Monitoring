@@ -310,7 +310,7 @@ export default function ChatPage() {
                         <p className="animate-pulse text-muted">{streamState === "processing" ? "Searching records and preparing an answer…" : "Checking your question…"}</p>
                       ) : (
                         <div className={`answer-markdown ${failed ? "rounded-lg border border-error p-3 !text-error" : refusal || message.noInformation ? "rounded-lg bg-sidebar p-3 !text-muted" : ""}`}>
-                          <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.answer}</ReactMarkdown>
+                          <ReactMarkdown remarkPlugins={[remarkGfm]} disallowedElements={["img", "a"]} unwrapDisallowed>{message.answer}</ReactMarkdown>
                         </div>
                       )}
                       {failed && <p className="mt-2 text-xs font-medium text-error">Request failed</p>}

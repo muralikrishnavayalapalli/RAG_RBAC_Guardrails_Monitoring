@@ -105,6 +105,15 @@ Open http://localhost:3000 and choose a demo account.
 
 **The cache compares exact questions.** An earlier version compared the meaning, and it returned the Q1 revenue for a question about Q2.
 
+**Documents are not trusted.** The role filter protects who can read, but a bad document can still attack the people who may read it. So there are more layers:
+
+1. Before indexing, each file is checked for orders to the AI, hidden characters and outside pictures. A suspicious file is held back and named.
+2. Documents go to the AI in a separate message from the rules, with their real department.
+3. Pictures and links are removed from answers, and the browser may not load anything from other websites.
+4. Employee numbers come only from `hr/hr_data.csv`, never from a file with the same name in another folder.
+
+The check finds known patterns: 10 of 15 attack sentences that were written after the rules. It cannot see whether a fact is false. Only a person from that department can.
+
 ## Known limits
 
 - The word filter knows English sentences. New wordings can pass it.

@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from statistics import mean, median
 
 EMPLOYEE_FILE = "hr_data.csv"
+EMPLOYEE_SOURCE = f"hr/{EMPLOYEE_FILE}"  # the full path: a file with the same name in another folder is not trusted
 MAX_ROWS = 25
 
 # column -> (name in the answer, words in the question)
@@ -73,8 +74,7 @@ def read_employees(docs: list) -> list:
     """The employee records inside the documents that this role may read."""
     employees = {}
     for doc in docs:
-        source = str((doc.metadata or {}).get("source", ""))
-        if source.rsplit("/", 1)[-1] != EMPLOYEE_FILE:
+        if (doc.metadata or {}).get("source") != EMPLOYEE_SOURCE:
             continue
         row = dict(line.split(": ", 1) for line in doc.page_content.splitlines() if ": " in line)
         try:

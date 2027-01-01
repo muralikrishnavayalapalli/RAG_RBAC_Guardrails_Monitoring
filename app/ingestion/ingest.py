@@ -11,6 +11,7 @@ from langchain_chroma import Chroma
 
 from app.auth.models import RoleEnum
 from app.embeddings import get_embeddings
+from app.guardrails.document_check import check_document
 from app.utils.index_state import (
     get_active_collection_name,
     get_index_fingerprint,
@@ -48,6 +49,17 @@ def _check_files(root: Path) -> None:
         print(f"Not loaded (only {', '.join(sorted(FILE_TYPES))}): {', '.join(skipped)}")
 
 
+def _without_suspicious_files(docs: list) -> list:
+    """Leave out every file with at least one suspicious record, and say which and why."""
+    texts = {}
+    for doc in docs:
+        texts[doc.metadata["source"]] = f"{texts.get(doc.metadata['source'], '')}\n\n{doc.page_content}"
+    held = {source: reasons for source, text in texts.items() if (reasons := check_document(text))}
+    for source, reasons in held.items():
+        print(f"Held back, please check this file: {Path(source).as_posix()} ({'; '.join(reasons)})")
+    return [doc for doc in docs if doc.metadata["source"] not in held]
+
+
 def load_documents(data_path: str):
     """Load records with stable document IDs and content-derived version identifiers."""
     root = Path(data_path).resolve()
@@ -65,6 +77,7 @@ def load_documents(data_path: str):
     all_docs = []
     for loader in loaders:
         all_docs.extend(loader.load())
+    all_docs = _without_suspicious_files(all_docs)
 
     file_hashes = {}
     record_indexes = {}
