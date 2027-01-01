@@ -53,9 +53,14 @@ def summarize_events(events: list) -> dict:
     def user(event: dict) -> str:
         return str(event.get("username", "unknown")).lower()
 
-    questions = [event for event in events if event.get("action") not in {"LOGIN", "UPLOAD", "REVIEW", "DELETE"}]
+    questions = [event for event in events if event.get("action") not in {"LOGIN", "UPLOAD", "REVIEW", "DELETE", "FEEDBACK"}]
     results = Counter(result(event) for event in questions)
     logins = Counter(status(event).lower() for event in events if event.get("action") == "LOGIN")
+
+    ratings = [event for event in events if event.get("action") == "FEEDBACK"]
+    not_helpful = Counter(
+        name for event in ratings if status(event) == "NOT_HELPFUL" for name in set(event.get("accessed_sources") or ["(no source)"])
+    )
 
     return {
         "total_events": len(questions),
@@ -63,6 +68,8 @@ def summarize_events(events: list) -> dict:
         "blocked": results["blocked"],
         "failed": results["failed"],
         "logins": {name: logins[name] for name in ("passed", "wrong_password", "locked")},
+        "feedback": {name: sum(status(event) == name.upper() for event in ratings) for name in ("helpful", "not_helpful")},
+        "not_helpful_files": dict(not_helpful),
         "by_role": dict(Counter(role(event) for event in questions)),
         "by_user": dict(Counter(user(event) for event in questions)),
         "by_action": dict(Counter(event.get("action", "unknown") for event in questions)),

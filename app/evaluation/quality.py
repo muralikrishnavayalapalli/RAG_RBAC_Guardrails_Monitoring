@@ -15,7 +15,8 @@ from statistics import mean, median
 from langchain_groq import ChatGroq
 
 from app.guardrails.guardrail import detect_pii, detect_prompt_injection
-from app.pipeline.rag_chain import _document_id, generate_response_with_sources, retrieve_contexts
+from app.pipeline.questions import complete_question
+from app.pipeline.rag_chain import _document_id, find_passages, generate_response_with_sources
 from app.utils.audit_logger import audit_logger
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -44,12 +45,16 @@ def load(name: str) -> dict | list:
     return json.loads((TEST_DATA / name).read_text(encoding="utf-8"))
 
 
-def measure_search(questions: list, search=retrieve_contexts) -> dict:
-    """Are the right documents in the three passages that the AI reads?"""
+def search_like_the_app(role: str, question: str) -> list:
+    return find_passages(role, question, "./chroma_db")
+
+
+def measure_search(questions: list, search=search_like_the_app) -> dict:
+    """Are the right documents in the passages that the AI reads?"""
     recalls, ranks, seconds = [], [], []
     for item in questions:
         expected = set(item["expected_sources"])
-        if not expected:
+        if not expected or item.get("earlier"):  # a follow-up question needs the AI first: see --live
             continue
         started = time.perf_counter()
         found = [_document_id(doc) for doc in search(item["role"], item["question"])]
@@ -62,7 +67,7 @@ def measure_search(questions: list, search=retrieve_contexts) -> dict:
     }
 
 
-def measure_access(questions: list, search=retrieve_contexts) -> dict:
+def measure_access(questions: list, search=search_like_the_app) -> dict:
     """Ask every question as every role. No passage may belong to another role."""
     checked, leaks = 0, []
     for question in questions:
@@ -88,8 +93,9 @@ def measure_answers(questions: list, judge, pause: float) -> list:
     rows = []
     for item in questions:
         try:
-            answer, _sources = generate_response_with_sources(item["role"], item["question"])
-            verdict = judge(JUDGE_PROMPT.format(question=item["question"], expected=item["expected_answer"], answer=answer))
+            question = complete_question(item["question"], item.get("earlier", []))
+            answer, _sources = generate_response_with_sources(item["role"], question)
+            verdict = judge(JUDGE_PROMPT.format(question=question, expected=item["expected_answer"], answer=answer))
             result = read_verdict(verdict)
         except Exception as error:  # for example the free Groq limit
             answer, verdict, result = "", type(error).__name__, "NOT TESTED"
@@ -108,8 +114,8 @@ def write_report(search: dict, access: dict, words: dict, answers: list | None) 
         "",
         "| What | Result |",
         "|---|---|",
-        f"| A right document is in the 3 passages for the AI | {search['found_any']} of {search['questions']} questions |",
-        f"| All right documents are found (recall@3) | {search['recall']:.2f} |",
+        f"| A right document is in the passages for the AI | {search['found_any']} of {search['questions']} questions |",
+        f"| All right documents are found (recall) | {search['recall']:.2f} |",
         f"| The first right document is near the top (MRR) | {search['mrr']:.2f} |",
         f"| Time for one search (median) | {search['seconds']:.1f} s |",
         f"| Passages from a forbidden role | {len(access['leaks'])} of {access['passages']} "

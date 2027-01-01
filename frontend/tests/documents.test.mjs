@@ -1,17 +1,21 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { audience, readTextFile, sourceNote, uploadResult } from "../lib/documents.mjs";
-import { readSources } from "../lib/sources.mjs";
+import { audience, readUpload, uploadResult } from "../lib/documents.mjs";
+import { answerWithSources, readSources, trustOf } from "../lib/sources.mjs";
 
 const file = (name, content) => new File([content], name);
 
-test("only real text files are accepted", async () => {
-  assert.equal(await readTextFile(file("a.md", "Hello తెలుగు"), 100), "Hello తెలుగు");
-  await assert.rejects(readTextFile(file("a.pdf", "x"), 100), /\.md or \.txt/);
-  await assert.rejects(readTextFile(file("a.txt", new Uint8Array([0xff, 0xfe, 0x00])), 100), /not plain text/);
-  await assert.rejects(readTextFile(file("a.txt", "  \n"), 100), /empty/);
-  await assert.rejects(readTextFile(file("a.txt", "x".repeat(101)), 100), /101 characters/);
-  await assert.rejects(readTextFile(file("a.txt", "x".repeat(401)), 100), /too large/);
+const LIMITS = { max_characters: 100, max_file_bytes: 1000 };
+
+test("text files are read, PDF and Word files are sent as they are", async () => {
+  assert.deepEqual(await readUpload(file("a.md", "Hello తెలుగు"), LIMITS), { text: "Hello తెలుగు" });
+  assert.deepEqual(await readUpload(file("a.PDF", "%PDF-"), LIMITS), { file: btoa("%PDF-") });
+  await assert.rejects(readUpload(file("a.exe", "x"), LIMITS), /PDF, Word/);
+  await assert.rejects(readUpload(file("a.txt", new Uint8Array([0xff, 0xfe, 0x00])), LIMITS), /not plain text/);
+  await assert.rejects(readUpload(file("a.txt", "  \n"), LIMITS), /empty/);
+  await assert.rejects(readUpload(file("a.pdf", ""), LIMITS), /empty/);
+  await assert.rejects(readUpload(file("a.txt", "x".repeat(101)), LIMITS), /101 characters/);
+  await assert.rejects(readUpload(file("a.pdf", "x".repeat(1001)), LIMITS), /too large/);
 });
 
 test("the page says before the upload what will happen", () => {
@@ -21,10 +25,12 @@ test("the page says before the upload what will happen", () => {
   assert.match(uploadResult({ general: true }), /Everyone/);
 });
 
-test("the audience and the source note are clear", () => {
+test("the audience and the trust label are clear", () => {
   assert.equal(audience({ company: false, department: "hr" }), "HR only");
   assert.equal(audience({ company: true, department: "hr" }), "Whole company");
   const [source, official] = readSources([{ file_name: "a.md", uploaded_by: "bob", review: "not reviewed" }, { file_name: "b.md", review: "official", uploaded_by: null }]);
-  assert.equal(sourceNote(source), "Uploaded by bob, not reviewed");
-  assert.equal(sourceNote(official), "");
+  assert.equal(trustOf(source)[0], "Not reviewed");
+  assert.match(trustOf(source)[1], /bob/);
+  assert.equal(trustOf(official)[0], "Official");
+  assert.match(answerWithSources("18 [1]", [official]), /18 \[1\]\n\nSources:\n\[2\] b\.md/);
 });

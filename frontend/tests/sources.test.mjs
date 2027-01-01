@@ -14,7 +14,7 @@ test("shows a source that the API sends", () => {
     department: "Finance",
     section: "Executive summary",
     date: "2026-12-20",
-    passage: "Executive summary\nRemaining budget: 42 lakh",
+    passage: "## Executive summary\nRemaining budget: **42 lakh**",
     review: "official",
     uploadedBy: "",
   }]);

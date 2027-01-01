@@ -52,7 +52,7 @@ For a quick look with the demo accounts, use `APP_ENV=development` instead.
 
 ## Change the documents
 
-Put the files into `resources/data/<role>/` and rebuild with `docker compose up --build --detach`. Without Docker: `python -m app.ingestion.ingest`.
+Put the files (`.md`, `.csv`, `.pdf`, `.docx`) into `resources/data/<role>/` and rebuild with `docker compose up --build --detach`. Without Docker: `python -m app.ingestion.ingest`.
 
 ## Before real company use
 

@@ -5,10 +5,12 @@ from pathlib import Path
 from uuid import uuid4
 
 from filelock import FileLock
+from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_chroma import Chroma
 
 from app.auth.models import RoleEnum
+from app.documents.readers import UnreadableFile, read_file
 from app.embeddings import get_embeddings
 from app.guardrails.document_check import check_document
 from app.utils.index_state import (
@@ -20,7 +22,7 @@ from app.utils.index_state import (
 
 logger = logging.getLogger(__name__)
 ROLES = {role.value for role in RoleEnum}
-FILE_TYPES = {".md", ".csv"}
+FILE_TYPES = {".md", ".csv", ".pdf", ".docx"}
 LOCK_WAIT_SECONDS = 15 * 60
 
 
@@ -79,6 +81,13 @@ def load_documents(data_path: str):
     all_docs = []
     for loader in loaders:
         all_docs.extend(loader.load())
+    for path in sorted(path for path in root.rglob("*") if path.suffix in {".pdf", ".docx"}):
+        try:
+            text = read_file(path.name, path.read_bytes())
+        except UnreadableFile as error:
+            print(f"Not loaded: {path.relative_to(root).as_posix()} ({error})")
+            continue
+        all_docs.append(Document(page_content=text, metadata={"source": str(Path(data_path) / path.relative_to(root))}))
     all_docs = _without_suspicious_files(all_docs)
 
     file_hashes = {}

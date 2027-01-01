@@ -276,6 +276,8 @@ pygments==2.21.1
     # via rich
 pyjwt==2.15.1
     # via -r requirements.in
+pypdf==7.4.2
+    # via -r requirements.in
 pypika==0.51.1
     # via chromadb
 pyproject-hooks==1.3.3

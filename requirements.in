@@ -25,5 +25,8 @@ tokenizers<1
 huggingface-hub
 numpy
 
+# Documents
+pypdf
+
 # AI
 langchain-groq

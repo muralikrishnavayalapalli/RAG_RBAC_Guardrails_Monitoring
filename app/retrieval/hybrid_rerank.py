@@ -47,7 +47,7 @@ def reciprocal_rank_fusion(dense_docs: List, sparse_docs: List, k: int = 60) -> 
     return [(doc_map[doc_id], score) for doc_id, score in reranked]
 
 
-def rerank_documents(query: str, docs: List, top_k: int = 3) -> List:
+def rerank_documents(query: str, docs: List, top_k: int = 3, min_score: float = None) -> List:
     """Re-score candidate chunks with the cross-encoder; degrade gracefully if unavailable."""
     reranker = get_reranker()
     if not reranker or not docs:
@@ -55,7 +55,7 @@ def rerank_documents(query: str, docs: List, top_k: int = 3) -> List:
     pairs = [[query, doc.page_content] for doc in docs]
     scores = reranker.predict(pairs)
     scored_docs = sorted(zip(docs, scores), key=lambda item: item[1], reverse=True)
-    return [doc for doc, _score in scored_docs[:top_k]]
+    return [doc for doc, score in scored_docs[:top_k] if min_score is None or score >= min_score]
 
 
 def _tokenize(text: str) -> List[str]:
@@ -129,6 +129,7 @@ def bm25_search(
     top_k: int = 6,
     vectorstore=None,
     persist_directory: str = "./chroma_db",
+    keep=lambda doc: True,
 ) -> List:
     """Sparse BM25 retrieval over role-permitted chunks; returns empty list on failure."""
     index = get_bm25_index(role, vectorstore, persist_directory)
@@ -138,5 +139,6 @@ def bm25_search(
         scores = index["bm25"].get_scores(_tokenize(query))
     except Exception:
         return []
-    ranked = sorted(zip(index["docs"], scores), key=lambda item: item[1], reverse=True)
+    allowed = [(doc, score) for doc, score in zip(index["docs"], scores) if keep(doc)]
+    ranked = sorted(allowed, key=lambda item: item[1], reverse=True)
     return [doc for doc, score in ranked[:top_k] if score > 0]

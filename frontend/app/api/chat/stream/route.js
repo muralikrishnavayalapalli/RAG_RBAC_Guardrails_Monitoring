@@ -6,9 +6,9 @@ export async function POST(request) {
   const session = readSession(request);
   if (!session) return fail(401, "Your session has expired. Please sign in again.");
 
-  const { question } = await request.json().catch(() => ({}));
+  const { question, earlier } = await request.json().catch(() => ({}));
   const upstream = await callApi("/api/v1/chat/stream", {
-    session, method: "POST", body: JSON.stringify({ question }), signal: request.signal,
+    session, method: "POST", body: JSON.stringify({ question, earlier }), signal: request.signal,
   });
   if (!upstream) return fail(502, "The server cannot be reached. Please try again in a minute.");
   if (upstream.status === 401) return fail(401, "Your session has expired. Please sign in again.");

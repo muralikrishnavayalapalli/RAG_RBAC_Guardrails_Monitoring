@@ -25,7 +25,7 @@ def readable_roles(folder):
         return {"engineering", "admin"}
     if folder == "admin":
         return {"admin"}
-    return {folder}
+    return {folder, "admin"}
 
 def test_question_ids_unique_and_roles_exist():
     questions = load_dataset()["questions"]

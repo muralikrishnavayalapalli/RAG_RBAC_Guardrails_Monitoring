@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { keepOnlyChat } from "../../lib/chat-history.mjs";
+import { keepOnlyChats } from "../../lib/chat-history.mjs";
 import { DEMO_ACCOUNTS, DEMO_OWNERS, roleName } from "../../lib/roles.mjs";
 
 const DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
@@ -29,7 +29,7 @@ export default function LoginPage() {
       });
       const data = await response.json().catch(() => ({}));
       if (response.ok) {
-        keepOnlyChat(data.username, window.sessionStorage);
+        keepOnlyChats(data.username, window.sessionStorage);
         router.replace("/chat");
         return;
       }

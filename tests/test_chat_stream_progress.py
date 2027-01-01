@@ -43,7 +43,7 @@ class StreamProgressTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(calls, ["guardrail"])
             self.assertEqual(event(await anext(iterator)), {"event": "token", "token": "guardrail checked"})
             self.assertEqual(calls, ["guardrail", "pipeline"])
-            self.assertEqual(event(await anext(iterator)), {"event": "done", "sources": ["permitted source"]})
+            self.assertEqual(event(await anext(iterator)), {"event": "done", "sources": ["permitted source"], "answer_id": "trace"})
             with self.assertRaises(StopAsyncIteration):
                 await anext(iterator)
             self.assertEqual(audit.call_args.args[4], "PASSED")

@@ -3,6 +3,7 @@
 A normal team file is checked automatically and is then searchable at once, marked "not reviewed".
 Policies, files for the whole company and suspicious files wait for the owner of the department.
 """
+import base64
 import json
 import logging
 import re
@@ -15,12 +16,13 @@ from app.auth import database
 from app.auth.models import DepartmentOwner, Document
 from app.auth.users import DEMO_MODE
 from app.documents import indexer
+from app.documents.readers import FILE_TYPES, UnreadableFile, read_file
 from app.guardrails.document_check import check_document
 from app.guardrails.guardrail import detect_pii
 
 MAX_CHARACTERS = 50_000
 UPLOADS_PER_HOUR = 10
-FILE_TYPES = (".md", ".txt")
+MAX_FILE_BYTES = 3 * 1024 * 1024  # Vercel accepts 4.5 MB, and base64 makes a file one third larger
 DEMO_MINUTES = 60
 
 logger = logging.getLogger(__name__)
@@ -71,10 +73,35 @@ def _publish(**change) -> None:
         raise DocumentError(503, "The document could not be added to the search. Please try again.") from error
 
 
-def upload(user: dict, name: str, text: str, company: bool = False, policy: bool = False, replaces: str = None) -> dict:
+def _text_from(name: str, file: str) -> str:
+    try:
+        data = base64.b64decode(file, validate=True)
+    except ValueError as error:
+        raise DocumentError(422, "The file could not be read.") from error
+    if len(data) > MAX_FILE_BYTES:
+        raise DocumentError(413, f"The file is too large. The limit is {MAX_FILE_BYTES // 1024 // 1024} MB.")
+    try:
+        return read_file(name, data)
+    except UnreadableFile as error:
+        raise DocumentError(422, str(error)) from error
+
+
+def _check_hourly_limit(db, user: dict) -> None:
+    recent = db.query(Document).filter(
+        Document.uploaded_by == user["username"], Document.uploaded_at > now() - timedelta(hours=1),
+    ).count()
+    if recent >= UPLOADS_PER_HOUR:
+        raise DocumentError(429, f"You can upload {UPLOADS_PER_HOUR} files in one hour. Please try again later.")
+
+
+def upload(user: dict, name: str, file: str = None, text: str = "", company: bool = False, policy: bool = False, replaces: str = None) -> dict:
     if user["role"] == "admin":
         raise DocumentError(403, "Admins manage the system. Documents are uploaded by the departments.")
     name = _clean_name(name)
+    if file is not None:
+        with database.SessionLocal() as db:
+            _check_hourly_limit(db, user)  # before the expensive reading
+        text = _text_from(name, file)
     text = text.replace("\r\n", "\n").strip()
     if not text or len(text) > MAX_CHARACTERS or "\x00" in text:
         raise DocumentError(422, f"The file must contain text, at most {MAX_CHARACTERS:,} characters.")
@@ -82,11 +109,7 @@ def upload(user: dict, name: str, text: str, company: bool = False, policy: bool
     content_hash = indexer._sha(text)
 
     with _change, database.SessionLocal() as db:
-        recent = db.query(Document).filter(
-            Document.uploaded_by == user["username"], Document.uploaded_at > now() - timedelta(hours=1),
-        ).count()
-        if recent >= UPLOADS_PER_HOUR:
-            raise DocumentError(429, f"You can upload {UPLOADS_PER_HOUR} files in one hour. Please try again later.")
+        _check_hourly_limit(db, user)
         same = db.query(Document).filter(
             Document.department == user["role"], Document.content_hash == content_hash,
             Document.status.in_((*indexer.IN_THE_SEARCH, "waiting")),
@@ -194,6 +217,8 @@ def list_documents(user: dict) -> dict:
             "is_owner": owner,
             "is_admin": user["role"] == "admin",
             "max_characters": MAX_CHARACTERS,
+            "max_file_bytes": MAX_FILE_BYTES,
+            "file_types": list(FILE_TYPES),
             "deleted_after_minutes": DEMO_MINUTES if DEMO_MODE else None,
             "documents": [describe(item, user, owner) for item in documents if _may_see(item, user, owner)],
         }

@@ -144,30 +144,39 @@ def check_scope(question: str) -> bool:
         raise AIUnavailableError("Scope classifier failed") from error
 
 
+def check_words(question: str, trace_id: str = None) -> str | None:
+    """The fast checks without AI: attack sentences and private data."""
+    from app.utils.request_trace import trace_event
+
+    started = time.perf_counter()
+    if detect_prompt_injection(question):
+        reason, message = "prompt_injection", "Security Violation: Potential prompt injection or adversarial override detected."
+    elif detect_pii(question):
+        reason, message = "pii_detected", "Security Violation: Query contains sensitive personal information. Please remove it."
+    else:
+        return None
+    trace_event(
+        trace_id, "input_guardrail", "blocked", decision="refuse", reason_code=reason,
+        elapsed_ms=(time.perf_counter() - started) * 1000,
+    )
+    return message
+
+
 def check_input_guardrail(question: str, trace_id: str = None) -> str:
     from app.utils.request_trace import new_request_id, trace_event
 
     trace_id = trace_id or new_request_id()
-
-    normalized = question.strip().lower().rstrip(" .!?")
-    if normalized in GREETINGS:
+    if question.strip().lower().rstrip(" .!?") in GREETINGS:
         return None
+    violation = check_words(question, trace_id)
+    if violation:
+        return violation
     started = time.perf_counter()
-
-    def record_block(reason: str) -> None:
+    if not check_scope(question):
         trace_event(
-            trace_id, "input_guardrail", "blocked", decision="refuse", reason_code=reason,
+            trace_id, "input_guardrail", "blocked", decision="refuse", reason_code="out_of_scope",
             elapsed_ms=(time.perf_counter() - started) * 1000,
         )
-
-    if detect_prompt_injection(question):
-        record_block("prompt_injection")
-        return "Security Violation: Potential prompt injection or adversarial override detected."
-    if detect_pii(question):
-        record_block("pii_detected")
-        return "Security Violation: Query contains sensitive personal information. Please remove it."
-    if not check_scope(question):
-        record_block("out_of_scope")
         return "Out-of-Scope: I can only answer questions related to company operations."
     return None
 

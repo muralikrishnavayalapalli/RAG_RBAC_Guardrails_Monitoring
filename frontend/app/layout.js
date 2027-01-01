@@ -1,3 +1,5 @@
+import "@fontsource-variable/public-sans";
+import "@fontsource-variable/source-serif-4";
 import "./globals.css";
 
 export const metadata = {
