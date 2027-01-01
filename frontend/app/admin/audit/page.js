@@ -24,8 +24,8 @@ function CountList({ title, values }) {
 }
 
 const ACTIONS = { CHAT: "Question", STREAM: "Question", LOGIN: "Sign in", UPLOAD: "Upload", REVIEW: "Review", DELETE: "Delete", FEEDBACK: "Rating" };
-const STATUSES = { PASSED: "Passed", FAILED: "Failed", WRONG_PASSWORD: "Wrong password", LOCKED: "Locked", WAITING: "Waiting for approval", "NOT REVIEWED": "Added, not reviewed", VERIFIED: "Approved", REJECTED: "Rejected", DELETED: "Deleted", HELPFUL: "Helpful", NOT_HELPFUL: "Not helpful" };
-const PROBLEMS = /^(FAILED|WRONG_PASSWORD|LOCKED|BLOCKED|REJECTED|NOT_HELPFUL)/;
+const STATUSES = { PASSED: "Answered", NO_ANSWER: "No answer", FAILED: "Failed", WRONG_PASSWORD: "Wrong password", LOCKED: "Locked", WAITING: "Waiting for approval", "NOT REVIEWED": "Added, not reviewed", VERIFIED: "Approved", REJECTED: "Rejected", DELETED: "Deleted", HELPFUL: "Helpful", NOT_HELPFUL: "Not helpful" };
+const PROBLEMS = /^(FAILED|WRONG_PASSWORD|LOCKED|BLOCKED|REJECTED|NOT_HELPFUL|NO_ANSWER)/;
 
 function RecentEvents({ events }) {
   return (
@@ -44,7 +44,7 @@ function RecentEvents({ events }) {
                   <td className="px-4 py-3">{event.username}</td>
                   <td className="px-4 py-3">{event.role}</td>
                   <td className="whitespace-nowrap px-4 py-3">{ACTIONS[event.action] || event.action}</td>
-                  <td className={`px-4 py-3 ${PROBLEMS.test(event.status) ? "text-error" : ""}`}>{STATUSES[event.status] || event.status.replace("BLOCKED: ", "Blocked: ")}</td>
+                  <td className={`min-w-28 px-4 py-3 ${PROBLEMS.test(event.status) ? "text-error" : ""}`}>{(event.action === "LOGIN" && event.status === "PASSED" ? "Signed in" : STATUSES[event.status]) || event.status.replace("BLOCKED: ", "Blocked: ")}</td>
                   <td className="break-words px-4 py-3">{[...new Set(event.sources)].join(", ") || "—"}</td>
                 </tr>
               ))}
@@ -134,10 +134,11 @@ export default function AuditPage() {
         {error && <p role="alert" className="rounded-md border border-error/30 bg-error/5 p-4 text-sm text-error">{error}</p>}
         {summary && (
           <>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
               {[
                 ["Questions", summary.total_events],
-                ["Passed", summary.passed],
+                ["Answered", summary.passed],
+                ["No answer found", summary.no_answer],
                 ["Blocked", summary.blocked],
                 ["Failed", summary.failed],
                 ["Failed sign-ins", summary.logins ? summary.logins.wrong_password + summary.logins.locked : null],

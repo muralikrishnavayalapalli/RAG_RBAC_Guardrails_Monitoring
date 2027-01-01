@@ -4,6 +4,7 @@ Same models and same results, but the installation is about 2 GB smaller and the
 on a small server.
 """
 import ctypes
+import os
 import sys
 import threading
 from pathlib import Path
@@ -14,6 +15,9 @@ MODELS_DIR = Path(__file__).resolve().parents[2] / "resources" / "models"
 EMBEDDING_REPO = "sentence-transformers/all-MiniLM-L6-v2"
 RERANKER_REPO = "cross-encoder/ms-marco-MiniLM-L6-v2"
 FILES = ("onnx/model.onnx", "tokenizer.json")
+SMALL_MODEL = "model_small.onnx"  # the reranker with 8-bit numbers, made by make_small_reranker()
+# A free server has a small part of a processor. Many threads only take this part from each other.
+THREADS = int(os.getenv("MODEL_THREADS", "1"))
 
 
 def model_folder(repo: str) -> Path:
@@ -36,15 +40,30 @@ def give_memory_back() -> None:
             pass
 
 
+def make_small_reranker() -> Path:
+    """The same model with 8-bit numbers: a quarter of the size and about half of the work.
+
+    This needs the package onnx, so it runs while the Docker image is built, not on the server.
+    """
+    from onnxruntime.quantization import QuantType, quantize_dynamic
+
+    folder = model_folder(RERANKER_REPO) / "onnx"
+    new = folder / f"{SMALL_MODEL}.new"
+    quantize_dynamic(folder / "model.onnx", new, weight_type=QuantType.QInt8, per_channel=True, reduce_range=True)
+    new.replace(folder / SMALL_MODEL)  # never leaves a half-written model
+    return folder / SMALL_MODEL
+
+
 class OnnxModel:
-    def __init__(self, folder: Path, max_tokens: int):
+    def __init__(self, folder: Path, max_tokens: int, name: str = "model.onnx"):
         import onnxruntime
         from tokenizers import Tokenizer
 
         options = onnxruntime.SessionOptions()
         options.enable_cpu_mem_arena = False  # gives memory back after a large batch
+        options.intra_op_num_threads = THREADS
         self.session = onnxruntime.InferenceSession(
-            str(folder / "onnx" / "model.onnx"), options, providers=["CPUExecutionProvider"],
+            str(folder / "onnx" / name), options, providers=["CPUExecutionProvider"],
         )
         self.tokenizer = Tokenizer.from_file(str(folder / "tokenizer.json"))
         self.tokenizer.enable_truncation(max_tokens)
@@ -89,7 +108,11 @@ class Reranker:
     """How well does this text answer this question? Higher is better."""
 
     def __init__(self, folder: Path = None):
-        self.model = OnnxModel(folder or model_folder(RERANKER_REPO), max_tokens=512)
+        place = folder or MODELS_DIR / RERANKER_REPO.split("/")[1]
+        if (place / "onnx" / SMALL_MODEL).is_file():
+            self.model = OnnxModel(place, max_tokens=512, name=SMALL_MODEL)
+        else:
+            self.model = OnnxModel(folder or model_folder(RERANKER_REPO), max_tokens=512)
 
     def predict(self, pairs: list) -> np.ndarray:
         # One pair at a time: a batch would need 300 MB more memory and is not faster on a CPU.
@@ -99,3 +122,7 @@ class Reranker:
 if __name__ == "__main__":  # used while the Docker image is built
     for repo in (EMBEDDING_REPO, RERANKER_REPO):
         print(f"Ready: {model_folder(repo)}")
+    try:
+        print(f"Ready: {make_small_reranker()}")
+    except ImportError:
+        print("The small reranker needs the package onnx: pip install -r requirements-ci.txt")

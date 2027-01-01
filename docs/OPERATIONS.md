@@ -7,18 +7,34 @@ Every number here comes from a saved report or from the output of a script in th
 | Part | Measured | Where the time is recorded |
 |---|---|---|
 | One search, all steps together (median) | 0.3 s in [QUALITY.md](QUALITY.md), 0.2 s in the run of 2027-01-01 on `fix/better-chat` | `python -m app.evaluation.quality` |
-| Vector search | `TBD` | trace step `dense_retrieval` |
-| Keyword search (BM25) | `TBD` | trace step `bm25_retrieval` |
-| Joining both lists | `TBD` | trace step `fusion` |
-| Reranking, with adding the text around each passage | `TBD` | trace step `reranking` |
-| Input checks, with the scope check by `gpt-oss-20b` and completing a follow-up question | `TBD` | trace step `input_guardrail` |
-| Answer of `gpt-oss-120b` | `TBD` | trace step `generation` |
-| Whole question | `TBD` | `total_ms` of the trace |
+| Vector search on Render | 0.4 and 0.6 s | trace step `dense_retrieval` |
+| Keyword search (BM25) on Render | under 1 ms | trace step `bm25_retrieval` |
+| Joining both lists on Render | under 1 ms | trace step `fusion` |
+| Reranking on Render, **before** the small model | **17.6 and 23.0 s** | trace step `reranking` |
+| Input checks on Render, with the scope check by `gpt-oss-20b` | 0.2 and 0.4 s | trace step `input_guardrail` |
+| Answer of `gpt-oss-120b` | 1.1 and 1.4 s | trace step `generation` |
+| Whole question on Render, **before** the small model | middle value 21.2 s (11 questions, 18.9 to 25.4 s) | `total_ms` of the trace |
 | Reading a PDF | `TBD` | not recorded, see below |
 | Reading a Word file | `TBD` | not recorded, see below |
-| All numbers on the Render server | `TBD` | the traces page of the live site |
+| Whole question on Render, **after** the small model | `TBD` | the traces page of the live site |
 
-The search times were measured on a developer computer. Render's free server has a much slower processor, so do not use them for the live site.
+The Render numbers are from the traces page of the live site, 1 January 2027, 11:18 to 11:28 PM. The steps are from 2 of these questions. A salary calculation needed 0.2 s, and a question with three topics directly after the start needed 56 s.
+
+The first line was measured on a developer computer. Render's free server has a much slower processor, so do not use them for the live site.
+
+### Why it was slow, and what changed
+
+90% of the time was the reranker. Render's free plan gives only a small part of a processor.
+
+1. **One thread.** ONNX Runtime starts as many threads as the machine has processors. On a small share they only take time from each other. `MODEL_THREADS=1` is now the default. On your own server, you can set more.
+2. **A smaller copy of the model.** `app/embeddings/onnx_model.py` changes the numbers of the reranker from 32 to 8 bits (23 instead of 91 MB). The Docker image contains only this copy.
+
+On your own computer, make the small copy once. Otherwise the app uses the large one, with almost the same results:
+
+```powershell
+pip install -r requirements-ci.txt
+python app/embeddings/onnx_model.py
+```
 
 ### How to measure
 
@@ -50,6 +66,7 @@ What the code does to stay below the limit:
 
 | Protection | Where |
 |---|---|
+| The reranker with 8-bit numbers, 23 instead of 91 MB | `make_small_reranker` in `app/embeddings/onnx_model.py` |
 | ONNX models instead of PyTorch | `app/embeddings/onnx_model.py` |
 | Unused memory goes back to the system after model work | `give_memory_back` in `app/embeddings/onnx_model.py` |
 | Only one PDF or Word file is read at a time, with at most 150 MB (`READER_MEMORY_MB`) | `app/documents/readers.py`, `app/documents/extract.py` |
@@ -92,7 +109,7 @@ If Render reports too little memory:
 | The same message | No `generation` step, last reason `ai_unavailable` | The scope check failed | Read the log below "Scope classifier request failed" |
 | "Request could not be completed" | Reason `internal_error` | A bug or a broken index | Read the log below "Chat request failed", then open `/health/ready` |
 | "Security Violation" or "Out-of-Scope" | Status `refused`, reason `prompt_injection`, `pii_detected` or `out_of_scope` | The filter worked, or blocked a good question | For a good question: add the sentence to `guardrail_sentences.json` and run the evaluation |
-| "I don't have that information" | `final_decision` is `fallback` | The document is missing, belongs to another role, or was not found | Compare the document list of the trace with the document you expected |
+| "I don't have that information", on the Audit page: **No answer** | `final_decision` is `fallback` | The document is missing, belongs to another role, or was not found | Compare the document list of the trace with the document you expected |
 | A wrong answer, rated "Not helpful" | `completed` | Wrong document found, or the AI misread it | Right file in the trace: check the prompt. Wrong file: check the search. Add the question to `golden_dataset.json` |
 | "Too many questions" | No trace | More than `QUESTIONS_PER_MINUTE` | Wait one minute |
 | An upload is refused or waits | No trace: uploads are not traced | See the message and the reasons on **Documents** | The audit log shows uploads that were saved, not refused ones |

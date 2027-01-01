@@ -120,7 +120,7 @@ Open http://localhost:3000 and choose a demo account.
 
 **Python calculates, not the AI.** If one word of the question is not understood, the code does not guess and the normal search answers.
 
-**ONNX instead of PyTorch.** The same two models, but a much smaller installation, so the API fits on a free server with 512 MB of memory.
+**ONNX instead of PyTorch.** The same two models, but a much smaller installation, so the API fits on a free server with 512 MB of memory. The reranker uses 8-bit numbers and one thread, because it needed 90% of the time on the free server: [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
 **The cache compares exact questions.** An earlier version compared the meaning, and it returned the Q1 revenue for a question about Q2.
 

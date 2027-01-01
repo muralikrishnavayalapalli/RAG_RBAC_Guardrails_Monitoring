@@ -45,7 +45,7 @@ def summarize_events(events: list) -> dict:
     def result(event: dict) -> str:
         if status(event).startswith("BLOCKED"):
             return "blocked"
-        return "failed" if status(event) == "FAILED" else "passed"
+        return {"FAILED": "failed", "NO_ANSWER": "no_answer"}.get(status(event), "passed")
 
     def role(event: dict) -> str:
         return event.get("role", event.get("role_claim", "unknown"))
@@ -65,6 +65,7 @@ def summarize_events(events: list) -> dict:
     return {
         "total_events": len(questions),
         "passed": results["passed"],
+        "no_answer": results["no_answer"],
         "blocked": results["blocked"],
         "failed": results["failed"],
         "logins": {name: logins[name] for name in ("passed", "wrong_password", "locked")},

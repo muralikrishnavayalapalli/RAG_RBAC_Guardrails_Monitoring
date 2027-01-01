@@ -13,6 +13,13 @@ logger = logging.getLogger(__name__)
 _reranker_instance = None
 _reranker_lock = Lock()
 USE_RERANKER = os.getenv("USE_RERANKER", "true").strip().lower() != "false"  # off saves about 100 MB
+# Documents are statements, so a question word such as "how" is rare in them. BM25 takes a rare word
+# for an important one. "it" and "who" stay: IT and WHO are names.
+SMALL_WORDS = frozenset(
+    "a an and any are as at be been but by can could did do does for from had has have how i if in into is many may me "
+    "much must my of on or our shall should so than that the their them then there these they this those to was we were "
+    "what when where which why will with would you your".split()
+)
 _bm25_cache: Dict[Tuple[str, str], dict] = {}
 
 
@@ -59,8 +66,8 @@ def rerank_documents(query: str, docs: List, top_k: int = 3, min_score: float = 
 
 
 def _tokenize(text: str) -> List[str]:
-    """Lowercase word tokens with light suffix stripping."""
-    tokens = re.findall(r"\w+", text.lower())
+    """Lowercase word tokens without small words, and with light suffix stripping."""
+    tokens = [token for token in re.findall(r"\w+", text.lower()) if token not in SMALL_WORDS]
     stemmed = []
     for token in tokens:
         if len(token) > 4:

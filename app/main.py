@@ -21,7 +21,7 @@ from app.documents.routes import router as documents_router
 from app.embeddings import get_embeddings
 from app.guardrails.guardrail import AIUnavailableError, check_input_guardrail, check_words
 from app.pipeline.questions import complete_question, is_follow_up
-from app.pipeline.rag_chain import generate_response_with_sources, get_next_questions
+from app.pipeline.rag_chain import NEUTRAL_FALLBACK, generate_response_with_sources, get_next_questions
 from app.utils import feedback, question_limit
 from app.utils.small_talk import get_small_talk_response
 from app.utils.audit_logger import log_audit_event
@@ -226,7 +226,8 @@ def answer_steps(question: str, user: dict, action: str, earlier: list = ()):
         response, sources = generate_response_with_sources(
             role, question, username=user["username"], input_guardrail_checked=True, trace_id=trace_id,
         )
-        log_audit_event(user["username"], role, action, question, "PASSED", sources)
+        no_answer = response == NEUTRAL_FALLBACK
+        log_audit_event(user["username"], role, action, question, "NO_ANSWER" if no_answer else "PASSED", sources)
         feedback.remember(trace_id, user["username"], sources)
         result = {
             "step": "answer", "response": response, "sources": sources, "answer_id": trace_id, "understood": understood,
