@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { keepOnlyChat } from "../../lib/chat-history.mjs";
-import { DEMO_ACCOUNTS, roleName } from "../../lib/roles.mjs";
+import { DEMO_ACCOUNTS, DEMO_OWNERS, roleName } from "../../lib/roles.mjs";
 
 const DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
 const FIELD = "mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 outline-none focus:border-accent";
@@ -66,16 +66,21 @@ export default function LoginPage() {
 
         {DEMO && (
           <section className="mt-6">
-            <h2 className="text-sm font-medium">Try a demo account</h2>
-            <div className="mt-2 grid grid-cols-3 gap-2">
-              {DEMO_ACCOUNTS.map((account) => (
-                <button key={account.role} type="button" aria-pressed={username === account.username}
-                  onClick={() => { setUsername(account.username); setPassword(account.password); setError(""); }}
-                  className={`rounded-lg border px-2 py-2 text-sm hover:bg-soft ${username === account.username ? "border-accent bg-soft" : "border-border bg-surface"}`}>
-                  {roleName(account.role)}
-                </button>
-              ))}
-            </div>
+            {[["Try a demo account", DEMO_ACCOUNTS], ["Department owners (they approve documents)", DEMO_OWNERS]].map(([title, accounts]) => (
+              <div key={title} className="mb-4">
+                <h2 className="text-sm font-medium">{title}</h2>
+                <div className="mt-2 grid grid-cols-3 gap-2">
+                  {accounts.map((account) => (
+                    <button key={account.username} type="button" aria-pressed={username === account.username}
+                      aria-label={accounts === DEMO_OWNERS ? `${roleName(account.role)} owner` : roleName(account.role)}
+                      onClick={() => { setUsername(account.username); setPassword(account.password); setError(""); }}
+                      className={`rounded-lg border px-2 py-2 text-sm hover:bg-soft ${username === account.username ? "border-accent bg-soft" : "border-border bg-surface"}`}>
+                      {roleName(account.role)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
             <p className="mt-2 text-xs text-muted">The company and all its data are invented.</p>
           </section>
         )}

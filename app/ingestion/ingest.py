@@ -5,12 +5,12 @@ from pathlib import Path
 from uuid import uuid4
 
 from filelock import FileLock
-from langchain_community.document_loaders import CSVLoader, TextLoader, DirectoryLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_chroma import Chroma
 
 from app.auth.models import RoleEnum
 from app.embeddings import get_embeddings
+from app.guardrails.document_check import check_document
 from app.utils.index_state import (
     get_active_collection_name,
     get_index_fingerprint,
@@ -48,8 +48,22 @@ def _check_files(root: Path) -> None:
         print(f"Not loaded (only {', '.join(sorted(FILE_TYPES))}): {', '.join(skipped)}")
 
 
+def _without_suspicious_files(docs: list) -> list:
+    """Leave out every file with at least one suspicious record, and say which and why."""
+    texts = {}
+    for doc in docs:
+        texts[doc.metadata["source"]] = f"{texts.get(doc.metadata['source'], '')}\n\n{doc.page_content}"
+    held = {source: reasons for source, text in texts.items() if (reasons := check_document(text))}
+    for source, reasons in held.items():
+        print(f"Held back, please check this file: {Path(source).as_posix()} ({'; '.join(reasons)})")
+    return [doc for doc in docs if doc.metadata["source"] not in held]
+
+
 def load_documents(data_path: str):
     """Load records with stable document IDs and content-derived version identifiers."""
+    # Imported here, because the API uses this file too and does not need these large packages.
+    from langchain_community.document_loaders import CSVLoader, TextLoader, DirectoryLoader
+
     root = Path(data_path).resolve()
     _check_files(root)
     loaders = [
@@ -65,6 +79,7 @@ def load_documents(data_path: str):
     all_docs = []
     for loader in loaders:
         all_docs.extend(loader.load())
+    all_docs = _without_suspicious_files(all_docs)
 
     file_hashes = {}
     record_indexes = {}
@@ -150,9 +165,14 @@ def split_documents(all_docs: list):
     return chunks
 
 
-def _fingerprint(chunks: list) -> str:
+def fingerprint_of(chunk_ids: list) -> str:
     """Changes when a document, its role or the splitting changes."""
-    return _sha256_bytes("\n".join(sorted(chunk.metadata["chunk_id"] for chunk in chunks)).encode("utf-8"))
+    return _sha256_bytes("\n".join(sorted(chunk_ids)).encode("utf-8"))
+
+
+def lock_file(persist_directory: str) -> str:
+    """Only one process may change the index."""
+    return str(Path(persist_directory) / ".ingestion.lock")
 
 
 def _index_is_current(persist_directory: str, fingerprint: str) -> bool:
@@ -181,11 +201,11 @@ def store_in_chroma(chunks: list, persist_directory: str, only_if_needed: bool =
 
     store_path = Path(persist_directory)
     store_path.mkdir(parents=True, exist_ok=True)
-    fingerprint = _fingerprint(chunks)
+    fingerprint = fingerprint_of([chunk.metadata["chunk_id"] for chunk in chunks])
 
     # The operating system frees this lock when a process stops, even after a crash.
     # A second start waits here, and then finds a finished index.
-    with FileLock(str(store_path / ".ingestion.lock"), timeout=LOCK_WAIT_SECONDS):
+    with FileLock(lock_file(persist_directory), timeout=LOCK_WAIT_SECONDS):
         if only_if_needed and _index_is_current(persist_directory, fingerprint):
             print("The index is up to date.")
             return
@@ -218,12 +238,15 @@ def store_in_chroma(chunks: list, persist_directory: str, only_if_needed: bool =
         print(f"Activated {collection_name} with {stored_count} chunks.")
 
 
-def build_index(data_path: str, persist_directory: str, only_if_needed: bool = False) -> None:
-    chunks = split_documents(load_documents(data_path))
+def build_index(data_path: str, persist_directory: str, only_if_needed: bool = False, extra_chunks: list = ()) -> None:
+    chunks = split_documents(load_documents(data_path)) + list(extra_chunks)
     store_in_chroma(chunks, persist_directory, only_if_needed=only_if_needed)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Build the search index from resources/data.")
     parser.add_argument("--if-needed", action="store_true", help="do nothing if the documents have not changed")
-    build_index("./resources/data", "./chroma_db", only_if_needed=parser.parse_args().if_needed)
+    options = parser.parse_args()
+    from app.documents.indexer import uploaded_chunks  # uploads must survive a rebuild
+
+    build_index("./resources/data", "./chroma_db", only_if_needed=options.if_needed, extra_chunks=uploaded_chunks())

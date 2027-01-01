@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { clearChats, loadChat, saveChat } from "../../lib/chat-history.mjs";
+import { sourceNote } from "../../lib/documents.mjs";
 import { roleName } from "../../lib/roles.mjs";
 import { readSources } from "../../lib/sources.mjs";
 
@@ -262,8 +263,11 @@ export default function ChatPage() {
       <aside className={`fixed inset-y-0 left-0 z-30 w-60 flex-col border-r border-border bg-sidebar p-3 md:flex ${menuOpen ? "flex" : "hidden"}`}>
         <p className="px-3 py-2 font-semibold">Knowledge Desk</p>
         <button type="button" onClick={newChat} className="mt-2 rounded-lg border border-border bg-surface px-3 py-2 text-left text-sm font-medium hover:bg-soft">New chat</button>
+        <nav className="mt-4 space-y-1">
+          <button type="button" onClick={() => router.push("/documents")} className={navButton}>Documents</button>
+        </nav>
         {session?.role === "admin" && (
-          <nav className="mt-4 space-y-1">
+          <nav className="space-y-1">
             <button type="button" onClick={() => router.push("/admin/audit")} className={navButton}>Audit</button>
             <button type="button" onClick={() => router.push("/admin/traces")} className={navButton}>Request traces</button>
           </nav>
@@ -310,7 +314,7 @@ export default function ChatPage() {
                         <p className="animate-pulse text-muted">{streamState === "processing" ? "Searching records and preparing an answer…" : "Checking your question…"}</p>
                       ) : (
                         <div className={`answer-markdown ${failed ? "rounded-lg border border-error p-3 !text-error" : refusal || message.noInformation ? "rounded-lg bg-sidebar p-3 !text-muted" : ""}`}>
-                          <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.answer}</ReactMarkdown>
+                          <ReactMarkdown remarkPlugins={[remarkGfm]} disallowedElements={["img", "a"]} unwrapDisallowed>{message.answer}</ReactMarkdown>
                         </div>
                       )}
                       {failed && <p className="mt-2 text-xs font-medium text-error">Request failed</p>}
@@ -326,6 +330,7 @@ export default function ChatPage() {
                                     [{source.number}] {source.title}
                                     <span className="mt-1 block text-xs text-muted">
                                       {[source.department, source.section, source.date].filter(Boolean).join(", ")}
+                                      {sourceNote(source) && <strong className="block font-medium">{sourceNote(source)}</strong>}
                                     </span>
                                   </summary>
                                   <p className="mt-2 whitespace-pre-wrap break-words leading-6 text-muted">{source.passage}</p>

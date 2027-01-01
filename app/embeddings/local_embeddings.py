@@ -23,7 +23,7 @@ QUERY_EMBEDDING_CACHE_MAX_SIZE = 256
 class LocalEmbeddings(Embeddings):
     """Lazy CPU embeddings with validated batches and a bounded query cache."""
 
-    def __init__(self, model_path: str = None, batch_size: int = 32):
+    def __init__(self, model_path: str = None, batch_size: int = 1):
         self._model_path = model_path
         self._batch_size = max(1, batch_size)
         self._model = None

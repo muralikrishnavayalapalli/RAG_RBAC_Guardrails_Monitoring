@@ -19,6 +19,7 @@ The company and all its data are invented.
 | Exact numbers | "Average salary in each department" is calculated by Python over all records, not by the AI |
 | Input checks | Prompt attacks, private data and questions that are not about the company are stopped |
 | Output check | Phone, Aadhaar, PAN and card numbers are hidden. An email is shown only if it is in the user's documents |
+| Document uploads | Teams add their own files on the website. Department owners approve risky ones, only the admin deletes |
 | Monitoring | Audit log (who asked, which files were read) and a step-by-step trace of each request, for admins |
 | Abuse limits | Lock after 5 wrong passwords, 20 questions per minute, 1,000 characters per question |
 
@@ -105,6 +106,33 @@ Open http://localhost:3000 and choose a demo account.
 
 **The cache compares exact questions.** An earlier version compared the meaning, and it returned the Q1 revenue for a question about Q2.
 
+**Documents are not trusted.** The role filter protects who can read, but a bad document can still attack the people who may read it. So there are more layers:
+
+1. Before indexing, each file is checked for orders to the AI, hidden characters and outside pictures. A suspicious file is held back and named.
+2. Documents go to the AI in a separate message from the rules, with their real department.
+3. Pictures and links are removed from answers, and the browser may not load anything from other websites.
+4. Employee numbers come only from `hr/hr_data.csv`, never from a file with the same name in another folder.
+
+The check finds known patterns: 10 of 15 attack sentences that were written after the rules. It cannot see whether a fact is false. Only a person from that department can.
+
+## Who may do what with documents
+
+| | Upload | Approve or reject | Delete |
+|---|---|---|---|
+| Employee | Own department | No | No |
+| Department owner | Own department | Own department, but never their own file | No |
+| Admin | No | No | Yes, also everything from one user |
+
+| Document | What happens |
+|---|---|
+| Normal team file | Automatic check, then searchable at once. Answers show "Uploaded by bob, not reviewed" |
+| Policy, file for the whole company, new version of a verified file | Waits for the department owner |
+| The check finds orders to the AI or private data | Waits for the department owner |
+
+**Why not "the admin approves everything"?** An IT admin cannot know if an HR document is true. And if every small file waits for days, people send files by chat and nobody checks anything. So the effort depends on the risk.
+
+The department always comes from the login, never from the upload request. `.md` and `.txt` files are supported. PDF and Word are not: reading complex files from strangers needs its own protection.
+
 ## Known limits
 
 - The word filter knows English sentences. New wordings can pass it.
@@ -119,7 +147,8 @@ Open http://localhost:3000 and choose a demo account.
 app/
   main.py                 API: login, chat, audit, traces, health
   auth/                   users, password hashes, tokens, login lock
-  guardrails/             input and output checks
+  documents/              uploads: rules, search index, routes
+  guardrails/             input, output and document checks
   ingestion/              documents -> passages -> search index
   embeddings/             the two local models (ONNX)
   retrieval/              BM25, rank fusion, reranker

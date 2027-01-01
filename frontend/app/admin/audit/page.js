@@ -23,8 +23,9 @@ function CountList({ title, values }) {
   );
 }
 
-const ACTIONS = { CHAT: "Question", STREAM: "Question", LOGIN: "Sign in" };
-const STATUSES = { PASSED: "Passed", FAILED: "Failed", WRONG_PASSWORD: "Wrong password", LOCKED: "Locked" };
+const ACTIONS = { CHAT: "Question", STREAM: "Question", LOGIN: "Sign in", UPLOAD: "Upload", REVIEW: "Review", DELETE: "Delete" };
+const STATUSES = { PASSED: "Passed", FAILED: "Failed", WRONG_PASSWORD: "Wrong password", LOCKED: "Locked", WAITING: "Waiting for approval", "NOT REVIEWED": "Added, not reviewed", VERIFIED: "Approved", REJECTED: "Rejected", DELETED: "Deleted" };
+const PROBLEMS = /^(FAILED|WRONG_PASSWORD|LOCKED|BLOCKED|REJECTED)/;
 
 function RecentEvents({ events }) {
   return (
@@ -34,7 +35,7 @@ function RecentEvents({ events }) {
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-left text-sm">
             <thead className="bg-canvas text-xs text-muted">
-              <tr>{["Time", "User", "Role", "Action", "Result", "Files read"].map((name) => <th key={name} scope="col" className="px-4 py-3 font-medium">{name}</th>)}</tr>
+              <tr>{["Time", "User", "Role", "Action", "Result", "Files"].map((name) => <th key={name} scope="col" className="px-4 py-3 font-medium">{name}</th>)}</tr>
             </thead>
             <tbody>
               {events.map((event, index) => (
@@ -43,7 +44,7 @@ function RecentEvents({ events }) {
                   <td className="px-4 py-3">{event.username}</td>
                   <td className="px-4 py-3">{event.role}</td>
                   <td className="whitespace-nowrap px-4 py-3">{ACTIONS[event.action] || event.action}</td>
-                  <td className={`px-4 py-3 ${event.status === "PASSED" ? "" : "text-error"}`}>{STATUSES[event.status] || event.status.replace("BLOCKED: ", "Blocked: ")}</td>
+                  <td className={`px-4 py-3 ${PROBLEMS.test(event.status) ? "text-error" : ""}`}>{STATUSES[event.status] || event.status.replace("BLOCKED: ", "Blocked: ")}</td>
                   <td className="break-words px-4 py-3">{[...new Set(event.sources)].join(", ") || "—"}</td>
                 </tr>
               ))}

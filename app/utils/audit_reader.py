@@ -53,7 +53,7 @@ def summarize_events(events: list) -> dict:
     def user(event: dict) -> str:
         return str(event.get("username", "unknown")).lower()
 
-    questions = [event for event in events if event.get("action") != "LOGIN"]
+    questions = [event for event in events if event.get("action") not in {"LOGIN", "UPLOAD", "REVIEW", "DELETE"}]
     results = Counter(result(event) for event in questions)
     logins = Counter(status(event).lower() for event in events if event.get("action") == "LOGIN")
 

@@ -1,20 +1,25 @@
-"""Create an initial administrator account without shipping default credentials."""
+"""Create an account: an admin, an employee or a department owner."""
 import getpass
 import re
 
 from app.auth.database import Base, engine, SessionLocal
-from app.auth.models import User, RoleEnum
+from app.auth.models import DepartmentOwner, RoleEnum, User
 from app.auth.security import hash_password
 
 
 def main():
     Base.metadata.create_all(bind=engine)
 
-    username = input("Admin username: ").strip().lower()
+    username = input("Username: ").strip().lower()
     if not re.fullmatch(r"[a-z0-9_.-]{3,50}", username):
         raise SystemExit("Username must be 3-50 characters: letters, numbers, dot, underscore or hyphen.")
 
-    password = getpass.getpass("Admin password (minimum 12 characters): ")
+    role = input(f"Role ({', '.join(item.value for item in RoleEnum)}) [admin]: ").strip().lower() or "admin"
+    if role not in {item.value for item in RoleEnum}:
+        raise SystemExit("Unknown role.")
+    owner = role != "admin" and input("Department owner, who reviews documents? (y/N): ").strip().lower() == "y"
+
+    password = getpass.getpass("Password (minimum 12 characters): ")
     confirmation = getpass.getpass("Confirm password: ")
     if len(password) < 12:
         raise SystemExit("Password must contain at least 12 characters.")
@@ -28,10 +33,12 @@ def main():
         db.add(User(
             username=username,
             hashed_password=hash_password(password),
-            role=RoleEnum.ADMIN,
+            role=RoleEnum(role),
         ))
+        if owner:
+            db.merge(DepartmentOwner(username=username, department=role))
         db.commit()
-        print(f"Administrator account '{username}' created.")
+        print(f"Account '{username}' created with the role {role}{' (department owner)' if owner else ''}.")
     finally:
         db.close()
 

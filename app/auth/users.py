@@ -2,7 +2,7 @@ import os
 from typing import Dict, List
 
 from app.auth.database import Base, engine, SessionLocal
-from app.auth.models import User, RoleEnum
+from app.auth.models import DepartmentOwner, RoleEnum, User
 from app.auth.security import hash_password, needs_rehash, verify_password, create_jwt_token
 
 # Keep the current lightweight local bootstrap. Schema evolution will be handled
@@ -24,25 +24,30 @@ def seed_default_users():
     if not demo_users_allowed():
         return
 
+    demo_accounts = [
+        ("alice", "finance123", RoleEnum.FINANCE, False),
+        ("bob", "hr123", RoleEnum.HR, False),
+        ("david", "engineering123", RoleEnum.ENGINEERING, False),
+        ("charlie", "marketing123", RoleEnum.MARKETING, False),
+        ("eve", "general123", RoleEnum.GENERAL, False),
+        ("sagar", "admin123", RoleEnum.ADMIN, False),
+        # Department owners: they review documents
+        ("farah", "financeowner123", RoleEnum.FINANCE, True),
+        ("hana", "hrowner123", RoleEnum.HR, True),
+        ("esha", "engineeringowner123", RoleEnum.ENGINEERING, True),
+        ("mira", "marketingowner123", RoleEnum.MARKETING, True),
+        ("gita", "generalowner123", RoleEnum.GENERAL, True),
+    ]
     db = SessionLocal()
     try:
-        if db.query(User).count() == 0:
-            demo_accounts = [
-                ("alice", "finance123", RoleEnum.FINANCE),
-                ("bob", "hr123", RoleEnum.HR),
-                ("david", "engineering123", RoleEnum.ENGINEERING),
-                ("charlie", "marketing123", RoleEnum.MARKETING),
-                ("eve", "general123", RoleEnum.GENERAL),
-                ("sagar", "admin123", RoleEnum.ADMIN),
-            ]
-            for username, password, role in demo_accounts:
-                db.add(User(
-                    username=username,
-                    hashed_password=hash_password(password),
-                    role=role,
-                ))
-            db.commit()
-            print("Created the demo users.")
+        existing = {name for (name,) in db.query(User.username)}
+        for username, password, role, owner in demo_accounts:
+            if username in existing:
+                continue
+            db.add(User(username=username, hashed_password=hash_password(password), role=role))
+            if owner:
+                db.merge(DepartmentOwner(username=username, department=role.value))
+        db.commit()
     finally:
         db.close()
 
